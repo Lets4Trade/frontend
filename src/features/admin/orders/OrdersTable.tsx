@@ -285,7 +285,7 @@ export function OrdersTable({
                     rel="noreferrer"
                     className="inline-flex items-center gap-[6px] rounded-full border border-white/15 px-[12px] py-[6px] font-poppins text-[12px] font-bold text-white"
                   >
-                    <Image src="/icons/admin/inbox-out.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
+                    <Image unoptimized src="/icons/admin/inbox-out.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
                     Comprovante
                   </a>
                   {items.length > 1 ? (
@@ -447,7 +447,7 @@ export function OrdersTable({
                           visual é só uma imagem precisa dizer o que faz, e "24px
                           de ícone" não diz.
                         */}
-                        <Image
+                        <Image unoptimized
                           src="/icons/admin/inbox-out.svg"
                           alt=""
                           width={24}

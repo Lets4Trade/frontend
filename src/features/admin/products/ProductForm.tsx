@@ -1013,7 +1013,7 @@ export function ProductForm({
                 />
                 <span className="flex flex-col gap-[2px]">
                   <span className="flex items-center gap-[8px] font-poppins text-[14px] font-bold text-white">
-                    <Image src="/icons/social/whatsapp.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
+                    <Image unoptimized src="/icons/social/whatsapp.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
                     Consulte aqui (WhatsApp)
                   </span>
                   <span className="font-helvetica text-[12px] text-brand-fg-subtle">

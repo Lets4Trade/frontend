@@ -899,7 +899,7 @@ export function BannerPanel({
             </span>
             <figure className="flex flex-col gap-[6px]">
               <div className="relative h-[100px] w-[350px] max-w-full shrink-0 overflow-hidden rounded-[12px] border border-white/10">
-                <Image src={banner.imageUrl} alt="" fill sizes="350px" className="object-cover" />
+                <Image unoptimized src={banner.imageUrl} alt="" fill sizes="350px" className="object-cover" />
               </div>
               <figcaption className="flex items-center gap-[10px] font-poppins text-[12px] text-brand-fg-subtle">
                 Computador
@@ -1012,7 +1012,7 @@ function MobileBannerSlot({
     <figure className="flex flex-col gap-[6px]">
       {imageUrl ? (
         <div className="relative h-[100px] w-[200px] shrink-0 overflow-hidden rounded-[12px] border border-white/10">
-          <Image src={imageUrl} alt="" fill sizes="200px" className="object-cover" />
+          <Image unoptimized src={imageUrl} alt="" fill sizes="200px" className="object-cover" />
         </div>
       ) : (
         <label

@@ -131,7 +131,7 @@ export default async function AdminGamesPage({
                         <td className="px-[12px] py-[10px]">
                           <div className="flex min-w-0 items-center gap-[12px]">
                             <span className="relative size-[44px] shrink-0 overflow-hidden rounded-[10px] border border-white/10 bg-[#2f2f2f]">
-                              {art ? <Image src={art} alt="" fill sizes="44px" className="object-contain" /> : null}
+                              {art ? <Image unoptimized src={art} alt="" fill sizes="44px" className="object-contain" /> : null}
                             </span>
                             {/* O nome leva à Central: é onde se clica por instinto. */}
                             <span className="flex min-w-0 flex-col">
@@ -177,7 +177,7 @@ export default async function AdminGamesPage({
                               aria-label={`Abrir ${game.name}`}
                               className="flex size-[36px] items-center justify-center rounded-[10px] border border-white/10 transition-colors hover:bg-white/5"
                             >
-                              <Image
+                              <Image unoptimized
                                 src="/icons/admin/pen.svg"
                                 alt=""
                                 width={16}

@@ -171,7 +171,7 @@ function ItemCard({ item, currency }: { item: AdminOrderItem; currency: string }
       {/* A arte é opcional: sem ela a caixa some, em vez de um retângulo vazio. */}
       {art ? (
         <div className="relative h-[72px] w-[68px] shrink-0 overflow-hidden rounded-[10px] border border-white/10">
-          <Image src={art} alt="" fill sizes="68px" className="object-cover" />
+          <Image unoptimized src={art} alt="" fill sizes="68px" className="object-cover" />
         </div>
       ) : null}
 

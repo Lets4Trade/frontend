@@ -224,7 +224,7 @@ export function BuilderPreview({
       >
         {/* Brilho do topo (Figma 1127:360), igual ao da página: o centro cai
             acima do frame e o que aparece é só a borda de baixo. */}
-        <Image
+        <Image unoptimized
           src="/images/game/glow-top.svg"
           alt=""
           width={472}
@@ -298,7 +298,7 @@ function renderBlock(key: GameSectionKey, ctx: BlockContext) {
         <div className="relative flex items-start gap-[30px]">
           <div className="relative h-[164px] w-[199px] shrink-0">
             {draft.imageUrl ? (
-              <Image
+              <Image unoptimized
                 src={draft.imageUrl}
                 alt=""
                 fill
@@ -326,7 +326,7 @@ function renderBlock(key: GameSectionKey, ctx: BlockContext) {
                   }`}
                 >
                   {tab.icon ? (
-                    <Image
+                    <Image unoptimized
                       src={tab.icon}
                       alt=""
                       width={50}
@@ -353,7 +353,7 @@ function renderBlock(key: GameSectionKey, ctx: BlockContext) {
               na página — e sem ela a maquete tem um vazio à direita das abas
               que a página real não tem. */}
           {shared?.coin ? (
-            <Image
+            <Image unoptimized
               src={shared.coin.src}
               alt=""
               width={shared.coin.width}
@@ -549,7 +549,7 @@ function CardActions() {
         </span>
       ))}
       <span className="flex size-[50px] items-center justify-center rounded-[8px] border border-white/15 bg-[image:var(--brand-orange-gradient)]">
-        <Image
+        <Image unoptimized
           src="/icons/game/cart.svg"
           alt=""
           width={22}

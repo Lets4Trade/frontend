@@ -66,7 +66,7 @@ export function AdminHeader({
 
       <div className="relative mx-auto flex h-[64px] max-w-[1920px] items-center gap-[10px] px-4 sm:px-6 md:h-[83px] lg:px-[50px]">
         <Link href="/" aria-label="Lets4Trade, ir para a loja" className="shrink-0">
-          <Image
+          <Image unoptimized
             src={logoUrl ?? "/images/lets4trade-logo.png"}
             alt="Lets4Trade"
             width={138}

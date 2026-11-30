@@ -173,7 +173,7 @@ export function UserEditDialog({
         aria-label={`Editar ${user.name}`}
         className="flex size-[36px] items-center justify-center rounded-[8px] border border-white/10 bg-[image:var(--brand-surface-fill)] transition-opacity hover:opacity-90"
       >
-        <Image
+        <Image unoptimized
           src="/icons/admin/pen.svg"
           alt=""
           width={18}

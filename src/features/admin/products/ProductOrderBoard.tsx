@@ -554,7 +554,7 @@ function SortableTile({
 
         <div className="relative aspect-[263/200] overflow-hidden rounded-[12px] bg-white/5">
           {image ? (
-            <Image
+            <Image unoptimized
               src={image.src}
               alt=""
               fill

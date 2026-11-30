@@ -65,7 +65,7 @@ function Row({ product, returnTo }: { product: AdminProduct; returnTo?: string |
       <td className="py-[10px] pr-[12px] pl-[18px]">
         <div className="flex min-w-0 items-center gap-[12px]">
           <span className="relative size-[44px] shrink-0 overflow-hidden rounded-[10px] border border-white/10 bg-[#2f2f2f]">
-            {image ? <Image src={image.src} alt="" fill sizes="44px" className="object-cover" /> : null}
+            {image ? <Image unoptimized src={image.src} alt="" fill sizes="44px" className="object-cover" /> : null}
           </span>
           <span className="min-w-0">
             <Link
@@ -109,7 +109,7 @@ function Row({ product, returnTo }: { product: AdminProduct; returnTo?: string |
             aria-label={`Editar ${product.name}`}
             className="flex size-[36px] items-center justify-center rounded-[10px] border border-white/10 transition-colors hover:bg-white/5"
           >
-            <Image src="/icons/admin/pen.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
+            <Image unoptimized src="/icons/admin/pen.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
           </Link>
           <DeleteButton id={product.id} name={product.name} />
         </div>
@@ -145,7 +145,7 @@ function DeleteButton({ id, name }: { id: string; name: string }) {
         aria-label={`Excluir ${name}`}
         className="flex size-[36px] items-center justify-center rounded-[10px] border border-white/10 transition-colors hover:bg-white/5"
       >
-        <Image src="/icons/admin/trash.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
+        <Image unoptimized src="/icons/admin/trash.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
       </Popover.Trigger>
 
       <Popover.Portal>

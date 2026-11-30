@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/imageOptimizer";
 import Link from "next/link";
 import { GlowBar } from "@/components/layout/GlowBar";
 import { buttonVariants } from "@/components/ui/Button";
@@ -46,6 +47,7 @@ export function ProfileCard({
       <div className="size-[96px] shrink-0 overflow-hidden rounded-full border-2 border-brand-orange xl:size-[160px]">
         <Image
           src={profile.avatar}
+          unoptimized={skipOptimizer(profile.avatar)}
           alt={profile.name}
           width={160}
           height={160}

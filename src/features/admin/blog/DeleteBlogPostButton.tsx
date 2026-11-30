@@ -41,7 +41,7 @@ export function DeleteBlogPostButton({ id, name }: { id: string; name: string })
         aria-label={`Excluir ${name}`}
         className="flex size-[32px] items-center justify-center rounded-[8px] border border-white/10 bg-[image:var(--brand-surface-fill)] transition-opacity hover:opacity-90"
       >
-        <Image
+        <Image unoptimized
           src="/icons/admin/trash.svg"
           alt=""
           width={16}

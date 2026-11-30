@@ -68,7 +68,7 @@ export function FilterMenu({
           {labelIcon}
           <span className="truncate">{label}</span>
         </span>
-        <Image
+        <Image unoptimized
           src="/icons/chevron-down.svg"
           alt=""
           width={18}

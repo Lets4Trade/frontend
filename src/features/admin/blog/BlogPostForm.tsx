@@ -243,7 +243,7 @@ export function BlogPostForm({
                   fill
                   sizes="315px"
                   // Prévia local (`blob:`) não passa pelo otimizador.
-                  unoptimized={shownCover.startsWith("blob:")}
+                  unoptimized
                   className="object-cover"
                 />
               </div>
@@ -300,7 +300,7 @@ export function BlogPostForm({
       <div className="mt-[30px] flex max-w-[1410px] flex-wrap items-end gap-[20px]">
         <div className="flex items-center gap-[12px] pb-[4px]">
           <span className="relative size-[48px] shrink-0 overflow-hidden rounded-full border-2 border-brand-orange bg-[#0a0a0a]">
-            <Image src={accountAvatar(post?.authorAvatar ?? null, null)} alt="" fill sizes="48px" className="object-cover" />
+            <Image unoptimized src={accountAvatar(post?.authorAvatar ?? null, null)} alt="" fill sizes="48px" className="object-cover" />
           </span>
           <div className="flex flex-col">
             <span className="font-poppins text-[12px] text-brand-fg-subtle">Autor</span>

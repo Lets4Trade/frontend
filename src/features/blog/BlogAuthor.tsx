@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/imageOptimizer";
 import { accountAvatar } from "@/features/account/gender";
 import type { BlogAuthorView } from "./types";
 
@@ -26,7 +27,14 @@ export function BlogAuthor({
           small ? "size-[40px]" : "size-[52px]"
         }`}
       >
-        <Image src={accountAvatar(author.avatar, null)} alt="" fill sizes={small ? "40px" : "52px"} className="object-cover" />
+        <Image
+          src={accountAvatar(author.avatar, null)}
+          unoptimized={skipOptimizer(accountAvatar(author.avatar, null))}
+          alt=""
+          fill
+          sizes={small ? "40px" : "52px"}
+          className="object-cover"
+        />
       </span>
       <div className="flex min-w-0 flex-col">
         <span className="truncate font-poppins text-[16px] leading-[22px] font-semibold text-white">

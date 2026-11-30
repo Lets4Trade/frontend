@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/imageOptimizer";
 import {
   ReplyAlertCard,
   ReplyNotifyToggle,
@@ -659,6 +660,7 @@ export function AttendantStack({
               // Qualidade 90: a 75 o rosto de 40px fica borrado (ver `qualities`).
               <Image
                 src={src}
+                unoptimized={skipOptimizer(src)}
                 alt=""
                 fill
                 sizes={`${size}px`}

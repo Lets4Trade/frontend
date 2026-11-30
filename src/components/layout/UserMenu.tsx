@@ -2,6 +2,7 @@
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/imageOptimizer";
 import Link from "next/link";
 import { useState } from "react";
 import { useLogout } from "@/features/auth/useLogout";
@@ -35,6 +36,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
           <span className="relative block size-[50px] shrink-0">
             <Image
               src={user.avatar}
+              unoptimized={skipOptimizer(user.avatar)}
               alt=""
               width={50}
               height={50}

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/imageOptimizer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createConversation } from "@/features/support/api";
 import type { SocketStatus } from "@/features/support/socket";
@@ -310,6 +311,7 @@ function Bubble({
         {mine ? (
           <Image
             src={userAvatar || "/images/avatar-placeholder.png"}
+            unoptimized={skipOptimizer(userAvatar)}
             alt=""
             width={42}
             height={42}

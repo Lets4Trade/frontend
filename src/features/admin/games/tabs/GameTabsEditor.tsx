@@ -340,7 +340,7 @@ export function TabIconUpload({
       className="relative flex size-[64px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-white/10 bg-black/30 transition-opacity hover:opacity-80"
     >
       {src ? (
-        <Image src={src} alt="" width={50} height={50} className="size-[50px] object-contain" />
+        <Image unoptimized src={src} alt="" width={50} height={50} className="size-[50px] object-contain" />
       ) : (
         <span className="font-poppins text-[11px] text-white/40">Ícone</span>
       )}
@@ -701,7 +701,7 @@ export function DeleteTabButton({
         aria-label={`Excluir aba ${tab.label}`}
         className="flex size-[50px] items-center justify-center rounded-[8px] border border-white/10 bg-black/40 transition-opacity hover:opacity-90"
       >
-        <Image src="/icons/admin/trash.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
+        <Image unoptimized src="/icons/admin/trash.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

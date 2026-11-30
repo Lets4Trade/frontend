@@ -232,7 +232,7 @@ function TierIcon({
         title="Trocar ícone: 160×160, PNG com fundo transparente (até 5 MB)"
         className="relative flex size-[84px] shrink-0 cursor-pointer items-center justify-center rounded-[16px] border border-white/10 bg-black/30 transition-opacity hover:opacity-80 focus-within:ring-2 focus-within:ring-brand-orange"
       >
-        <Image src={art.icon} alt="" width={68} height={68} className="size-[68px] object-contain" />
+        <Image unoptimized src={art.icon} alt="" width={68} height={68} className="size-[68px] object-contain" />
         {pending ? (
           <span className="absolute inset-0 flex items-center justify-center rounded-[16px] bg-black/60 font-poppins text-[11px] text-white">
             Enviando…

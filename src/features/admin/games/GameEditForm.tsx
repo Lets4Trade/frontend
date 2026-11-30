@@ -226,7 +226,7 @@ export function GameEditForm({ game }: { game: BuilderGame }) {
 
         <div className="flex items-end gap-[15px]">
           {game.imageUrl ? (
-            <Image
+            <Image unoptimized
               src={game.imageUrl}
               alt=""
               width={60}

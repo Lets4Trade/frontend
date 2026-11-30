@@ -43,7 +43,7 @@ export function DeleteGameButton({ id, name }: { id: string; name: string }) {
         aria-label={`Excluir ${name}`}
         className="flex size-[36px] items-center justify-center rounded-[10px] border border-white/10 transition-colors hover:bg-white/5"
       >
-        <Image
+        <Image unoptimized
           src="/icons/admin/trash.svg"
           alt=""
           width={16}

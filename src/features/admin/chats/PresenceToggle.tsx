@@ -115,7 +115,7 @@ export function PresenceToggle() {
       >
         <span className="relative block size-full overflow-hidden rounded-full">
           {photo ? (
-            <Image src={photo} alt="" fill sizes="32px" className="object-cover" />
+            <Image unoptimized src={photo} alt="" fill sizes="32px" className="object-cover" />
           ) : (
             <span className="flex size-full items-center justify-center bg-[image:var(--brand-orange-gradient)] font-poppins text-[14px] font-bold text-white uppercase">
               {(status.name ?? "").charAt(0) || "?"}

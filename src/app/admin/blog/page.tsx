@@ -135,7 +135,7 @@ export default async function AdminBlogPage({
               >
                 <div className="relative h-[63px] w-[112px] shrink-0 overflow-hidden rounded-[12px] bg-[#2f2f2f]">
                   {post.cover ? (
-                    <Image src={post.cover} alt="" fill sizes="112px" className="object-cover" />
+                    <Image unoptimized src={post.cover} alt="" fill sizes="112px" className="object-cover" />
                   ) : (
                     <span className="absolute inset-0 rounded-[12px] border border-dashed border-white/15" />
                   )}
@@ -174,7 +174,7 @@ export default async function AdminBlogPage({
                     aria-label={`Editar ${post.title}`}
                     className="flex size-[36px] items-center justify-center rounded-[8px] border border-white/10 bg-[image:var(--brand-surface-fill)] transition-opacity hover:opacity-90"
                   >
-                    <Image src="/icons/admin/pen.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
+                    <Image unoptimized src="/icons/admin/pen.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
                   </Link>
                   <DeleteBlogPostButton id={post.id} name={post.title} />
                 </div>

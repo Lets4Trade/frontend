@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { skipOptimizer } from "@/lib/imageOptimizer";
 import { backendAsset } from "@/lib/publicApi";
 
 /**
@@ -27,7 +28,7 @@ export function StaffAvatar({
       style={{ width: size, height: size }}
     >
       {src ? (
-        <Image src={src} alt="" fill sizes={`${size}px`} quality={90} className="object-cover" />
+        <Image src={src} unoptimized={skipOptimizer(src)} alt="" fill sizes={`${size}px`} quality={90} className="object-cover" />
       ) : (
         <span
           className="flex size-full items-center justify-center bg-[image:var(--brand-orange-gradient)] font-poppins font-bold text-white uppercase"

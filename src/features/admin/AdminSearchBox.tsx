@@ -109,7 +109,7 @@ export function AdminSearchBox({
           <input key={key} type="hidden" name={key} value={value} />
         ))}
 
-      <Image
+      <Image unoptimized
         src="/icons/search.svg"
         alt=""
         width={20}

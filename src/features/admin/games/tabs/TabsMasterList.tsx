@@ -99,7 +99,7 @@ export function TabsMasterList({
               >
                 <span className="flex size-[36px] shrink-0 items-center justify-center rounded-[8px] bg-black/30">
                   {icon ? (
-                    <Image src={icon} alt="" width={28} height={28} className="size-[28px] object-contain" />
+                    <Image unoptimized src={icon} alt="" width={28} height={28} className="size-[28px] object-contain" />
                   ) : null}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -201,7 +201,7 @@ export function TabsMasterList({
               )}
             >
               <span className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-black/40">
-                {icon ? <Image src={icon} alt="" width={20} height={20} className="size-[20px] object-contain" /> : null}
+                {icon ? <Image unoptimized src={icon} alt="" width={20} height={20} className="size-[20px] object-contain" /> : null}
               </span>
               {tab.label}
               {/* Abas por servidor (2026-11-17): onde a aba restrita aparece. */}

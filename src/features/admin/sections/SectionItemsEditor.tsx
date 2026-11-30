@@ -545,7 +545,7 @@ function ImageField({
       <span className="flex items-center gap-[12px]">
         {current ? (
           <span className="relative block size-[42px] shrink-0 overflow-hidden rounded-[8px] border border-white/10">
-            <Image
+            <Image unoptimized
               src={current}
               alt=""
               fill

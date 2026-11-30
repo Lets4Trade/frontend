@@ -377,7 +377,7 @@ function ImagePick({
       <p className="mb-[8px] font-helvetica text-[16px] font-bold text-white">{label}</p>
       <div className="flex items-center gap-[12px]">
         <span className="relative size-[64px] shrink-0 overflow-hidden rounded-[12px] border border-brand-border bg-black/40">
-          {current ? <Image src={current} alt="" fill sizes="64px" className="object-contain" /> : null}
+          {current ? <Image unoptimized src={current} alt="" fill sizes="64px" className="object-contain" /> : null}
         </span>
         <label className="cursor-pointer rounded-full border border-white/20 px-[14px] py-[8px] font-poppins text-[12px] font-bold text-white focus-within:ring-2 focus-within:ring-brand-orange hover:bg-white/5">
           {chosen ?? (current ? "Trocar imagem" : "Escolher imagem")}

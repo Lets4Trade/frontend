@@ -297,10 +297,19 @@ const nextConfig: NextConfig = {
     // permanecer LIGADA lá. Liberamos o IP privado SOMENTE fora de produção.
     dangerouslyAllowLocalIP: process.env.NODE_ENV !== "production",
     // Next 16 exige declarar as qualidades usadas na prop `quality` (default 75).
-    // Valores em uso hoje: 75 (default), 90 (EventCardContent e, desde
-    // 2026-10-16, os ROSTOS pequenos — atendentes no chat e assinatura da home,
-    // que a 75 ficavam borrados em 40–60px), 100 (LandingPage).
-    qualities: [75, 90, 100],
+    // Valores em uso hoje: 75 (default) e 90 (desde 2026-10-16, os ROSTOS
+    // pequenos — atendentes no chat e assinatura da home, que a 75 ficavam
+    // borrados em 40–60px). O 100 saiu em 2026-11-30: ninguém mais usava.
+    qualities: [75, 90],
+    // Larguras (2026-11-30): a Vercel cobra cada variante (imagem × largura ×
+    // qualidade) como "transformação", e a cota estourou com o padrão do Next
+    // (15 larguras). Ficaram 7, escolhidas pelas telas reais: 750 = celular
+    // com tela 2x, 1200 = celular 3x / tablet, 1920 = computador (os uploads já
+    // vêm com no máximo 1600px, então acima disso não haveria ganho). As
+    // pequenas cobrem ícone, avatar e card (`sizes` de 50 a 391px).
+    // Junto: painel admin e avatares saem do otimizador (`skipOptimizer`).
+    deviceSizes: [750, 1200, 1920],
+    imageSizes: [64, 128, 256, 384],
     remotePatterns: [
       { protocol: "https", hostname: "*.lets4trade.com.br" },
       { protocol: "https", hostname: "cdn.lets4trade.com.br" },
