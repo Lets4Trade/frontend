@@ -11,7 +11,9 @@ import {
   formatPriceInput,
   groupRowsByCategory,
   parsePercent,
+  parseDiscountInput,
   parsePriceInput,
+  siblingCategory,
 } from "./prices";
 
 describe("parsePriceInput", () => {
@@ -284,5 +286,67 @@ describe("quantidade mínima (2026-11-26)", () => {
     const { changes, invalid } = buildRowChanges(rows, { ...empty, minUnits: { a: "1", b: "0" } });
     expect(changes).toEqual([]);
     expect(invalid).toEqual(["b"]);
+  });
+});
+
+describe("troca de servidor (2026-11-30)", () => {
+  const categories = [
+    { id: "g", label: "Global", serverId: null, tabId: null },
+    { id: "m1", label: "Moedas", serverId: "s1", tabId: "t1" },
+    { id: "m2", label: "moedas ", serverId: "s2", tabId: "t1" },
+    { id: "r1", label: "Raras", parentId: "m1", serverId: "s1", tabId: "t1" },
+    { id: "r2", label: "Raras", parentId: "m2", serverId: "s2", tabId: "t1" },
+    { id: "m2-t2", label: "Moedas", serverId: "s2", tabId: "t2" },
+    { id: "x1", label: "Só no 1", serverId: "s1", tabId: "t1" },
+  ];
+
+  it("siblingCategory: irmã por nome (e pai), global fica, sem irmã = vazio", () => {
+    expect(siblingCategory(categories, "m1", "s2")).toBe("m2");
+    expect(siblingCategory(categories, "r1", "s2")).toBe("r2");
+    expect(siblingCategory(categories, "g", "s2")).toBe("g");
+    expect(siblingCategory(categories, "m1", "s1")).toBe("m1");
+    expect(siblingCategory(categories, "x1", "s2")).toBe("");
+    expect(siblingCategory(categories, null, "s2")).toBe("");
+  });
+
+  it("buildRowChanges: servidor trocado vai com o lido; o mesmo não vai", () => {
+    const rows = [
+      { id: "a", priceCents: 100, name: "A", serverId: "s1" },
+      { id: "b", priceCents: 100, name: "B", serverId: "s1" },
+    ];
+    const { changes } = buildRowChanges(rows, { price: {}, name: {}, category: {}, server: { a: "s2", b: "s1" } });
+    expect(changes).toEqual([{ id: "a", expectedPriceCents: 100, serverId: "s2", expectedServerId: "s1" }]);
+  });
+});
+
+describe("desconto do pacote (2026-11-30)", () => {
+  it("parseDiscountInput: vazio = 0, aceita %, recusa fração e acima de 90", () => {
+    expect(parseDiscountInput("")).toBe(0);
+    expect(parseDiscountInput("5")).toBe(5);
+    expect(parseDiscountInput(" 10% ")).toBe(10);
+    expect(parseDiscountInput("90")).toBe(90);
+    expect(parseDiscountInput("91")).toBeNull();
+    expect(parseDiscountInput("2,5")).toBeNull();
+    expect(parseDiscountInput("abc")).toBeNull();
+  });
+
+  it("buildRowChanges: desconto trocado vai com o lido; o mesmo não vai; inválido bloqueia", () => {
+    const rows = [
+      { id: "a", priceCents: 100, name: "A" },
+      { id: "b", priceCents: 100, name: "B", discountPercent: 5 },
+      { id: "c", priceCents: 100, name: "C", discountPercent: 5 },
+      { id: "d", priceCents: 100, name: "D" },
+    ];
+    const { changes, invalid } = buildRowChanges(rows, {
+      price: {},
+      name: {},
+      category: {},
+      discount: { a: "10", b: "", c: "5", d: "95" },
+    });
+    expect(changes).toEqual([
+      { id: "a", expectedPriceCents: 100, discountPercent: 10, expectedDiscountPercent: 0 },
+      { id: "b", expectedPriceCents: 100, discountPercent: 0, expectedDiscountPercent: 5 },
+    ]);
+    expect(invalid).toEqual(["d"]);
   });
 });

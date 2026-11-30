@@ -30,7 +30,7 @@ export type BuilderListItem = {
   key: string;
   /** Só servidores (2026-11-22): PC / PlayStation / Xbox, que dá o ícone na loja. */
   platform?: ServerPlatform | null;
-  /** Só servidores (2026-11-22): escondido da loja pelo olho. */
+  /** Servidores (2026-11-22) e categorias (2026-11-30): escondido da loja pelo olho. */
   isHidden?: boolean;
 };
 
@@ -58,6 +58,8 @@ export type BuilderCategoryRow = {
    */
   serverId?: string | null;
   tabId?: string | null;
+  /** Oculta da loja pelo olho (2026-11-30). */
+  isHidden?: boolean;
 };
 
 /**

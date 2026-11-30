@@ -5,6 +5,7 @@
  */
 
 import { MAX_PRICE_CENTS } from "@/features/pricing/quote";
+import { MAX_DISCOUNT_PERCENT } from "@/features/game/discount";
 import { categorySelectOptions } from "./categoryOptions";
 import { MAX_MIN_UNITS } from "./schema";
 
@@ -16,6 +17,12 @@ export { MAX_PRICE_CENTS };
  * inteira). Era 300; a aba Itens do ARC Raiders passou disso (333) em 2026-11-10.
  */
 export const MAX_PRICE_BATCH = 1000;
+
+/**
+ * Teto do "Duplicar" (2026-11-30), o mesmo do backend (`MAX_DUPLICATE_BATCH`):
+ * cada cópia é um produto inteiro; 200 por clique cobre uma categoria.
+ */
+export const MAX_DUPLICATE_BATCH = 200;
 
 /**
  * Variação a partir da qual a linha ganha aviso: um zero a mais ou a menos
@@ -102,6 +109,19 @@ export function parseMinUnitsInput(raw: string): number | null {
   return value >= 1 && value <= MAX_MIN_UNITS ? value : null;
 }
 
+/**
+ * Desconto digitado (2026-11-30) → pontos percentuais inteiros, ou `null` se
+ * inválido. Vazio = 0 (sem desconto), como no formulário do produto; aceita
+ * "5%" e "5".
+ */
+export function parseDiscountInput(raw: string): number | null {
+  const text = raw.replace(/[%\s]/g, "");
+  if (!text) return 0;
+  if (!/^\d{1,2}$/.test(text)) return null;
+  const value = Number(text);
+  return value <= MAX_DISCOUNT_PERCENT ? value : null;
+}
+
 /** Valor do filtro "Sem categoria" (`?categoria=sem-categoria`); id de verdade é cuid. */
 export const NO_CATEGORY = "sem-categoria";
 
@@ -114,6 +134,10 @@ export type EditableRow = {
   hidden?: boolean;
   /** Quantidade mínima por compra (2026-11-26). Ausente = 1. */
   minUnits?: number;
+  /** Servidor (2026-11-30): a linha troca, como a categoria. */
+  serverId?: string | null;
+  /** Desconto do pacote (2026-11-30). Ausente = 0. */
+  discountPercent?: number;
 };
 
 /**
@@ -130,6 +154,10 @@ export type RowDrafts = {
   remove?: Readonly<Record<string, boolean>>;
   /** Quantidade mínima (2026-11-26): o texto digitado. */
   minUnits?: Readonly<Record<string, string>>;
+  /** Servidor (2026-11-30): o id escolhido na linha. */
+  server?: Readonly<Record<string, string>>;
+  /** Desconto (2026-11-30): o texto digitado. */
+  discount?: Readonly<Record<string, string>>;
 };
 
 export type RowChange = {
@@ -149,6 +177,12 @@ export type RowChange = {
   /** Quantidade mínima (2026-11-26), com a lida como trava. */
   minUnits?: number;
   expectedMinUnits?: number;
+  /** Desconto (2026-11-30), com o lido como trava. */
+  discountPercent?: number;
+  expectedDiscountPercent?: number;
+  /** Servidor (2026-11-30), com o lido como trava (`null` = estava sem). */
+  serverId?: string;
+  expectedServerId?: string | null;
 };
 
 /** Nome digitado → nome a gravar, ou `null` se não couber nas regras. */
@@ -209,6 +243,23 @@ export function buildRowChanges(rows: readonly EditableRow[], drafts: RowDrafts)
       }
     }
 
+    const discountDraft = drafts.discount?.[row.id];
+    if (discountDraft !== undefined) {
+      const percent = parseDiscountInput(discountDraft);
+      const currentPercent = row.discountPercent ?? 0;
+      if (percent === null) bad = true;
+      else if (percent !== currentPercent) {
+        change.discountPercent = percent;
+        change.expectedDiscountPercent = currentPercent;
+      }
+    }
+
+    const serverDraft = drafts.server?.[row.id];
+    if (serverDraft && serverDraft !== (row.serverId ?? null)) {
+      change.serverId = serverDraft;
+      change.expectedServerId = row.serverId ?? null;
+    }
+
     // Excluir vence o resto: a linha vai para a lixeira, e um preço inválido
     // digitado nela antes não bloqueia o salvar.
     if (drafts.remove?.[row.id]) {
@@ -222,7 +273,9 @@ export function buildRowChanges(rows: readonly EditableRow[], drafts: RowDrafts)
       change.name !== undefined ||
       change.categoryId !== undefined ||
       change.hidden !== undefined ||
-      change.minUnits !== undefined
+      change.minUnits !== undefined ||
+      change.discountPercent !== undefined ||
+      change.serverId !== undefined
     ) {
       changes.push(change);
     }
@@ -248,6 +301,31 @@ export function categoriesInScope<T extends ScopedCategory>(
       (!category.tabId || category.tabId === tabId) &&
       (anyServer || !category.serverId || category.serverId === (serverId ?? null)),
   );
+}
+
+/**
+ * A categoria "irmã" em outro servidor (2026-11-30): ao trocar o servidor da
+ * linha, a categoria segue para a do destino com o mesmo nome (e, na
+ * subcategoria, pai com o mesmo nome) na mesma aba — as categorias são por
+ * servidor desde 2026-11-26, cópias uma da outra. Global fica; sem irmã = ""
+ * (Sem categoria). O backend confere o escopo de novo no salvar.
+ */
+export function siblingCategory(
+  categories: readonly ScopedCategory[],
+  categoryId: string | null | undefined,
+  serverId: string,
+): string {
+  if (!categoryId) return "";
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const category = byId.get(categoryId);
+  if (!category) return "";
+  if (!category.serverId || category.serverId === serverId) return category.id;
+  const key = (item: ScopedCategory) => {
+    const parent = item.parentId ? byId.get(item.parentId) : undefined;
+    return [item.tabId ?? "", parent?.label ?? "", item.label].map((part) => part.trim().toLocaleLowerCase("pt-BR")).join("|");
+  };
+  const wanted = key(category);
+  return categories.find((item) => item.serverId === serverId && key(item) === wanted)?.id ?? "";
 }
 
 /** A categoria do filtro e as subcategorias dela (filtrar "Moedas" pega "Moedas › Raras"). */

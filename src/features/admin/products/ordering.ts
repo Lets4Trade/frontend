@@ -22,6 +22,8 @@ export type OrderableProduct = {
   hidden?: boolean;
   /** Quantidade mínima por compra (2026-11-26). Ausente = 1. */
   minUnits?: number;
+  /** Desconto do pacote em % (2026-11-30). Ausente = 0. */
+  discountPercent?: number;
 };
 
 export type ProductOrdering =

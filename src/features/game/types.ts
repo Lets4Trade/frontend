@@ -109,6 +109,12 @@ export type GameServer = {
   label: string;
   /** PC / PlayStation / Xbox (2026-11-22): ícone monocromático ao lado do nome. */
   platform?: ServerPlatform;
+  /**
+   * Aba para onde o clique NESTE servidor leva (2026-11-30): preenchida por
+   * `scopePageToQuery` só quando a aba aberta não aparece nele — aí vai para
+   * a primeira aba que aparece. Ausente = continua na aba aberta.
+   */
+  switchTab?: string;
 };
 
 /**

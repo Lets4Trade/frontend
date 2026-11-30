@@ -255,7 +255,7 @@ describe("ServiceConfigurator", () => {
     expect(useCart.getState().items[0]).toMatchObject({ productId: "p1", quantity: 3, unitPriceCents: 1500 });
   });
 
-  it("faixa de nível e preço fixo com máximo 1 não têm seletor; sem máximo tem, sem limite (2026-11-26)", () => {
+  it("faixa de nível, preço fixo sem máximo e com máximo 1 não têm seletor (2026-11-30); com máximo, tem", () => {
     const { unmount } = render(
       <ServiceConfigurator products={[product]} context={context} filters={null} emptyMessage="vazio" />,
     );
@@ -271,9 +271,20 @@ describe("ServiceConfigurator", () => {
     );
     expect(screen.queryByRole("button", { name: "Aumentar a quantidade" })).not.toBeInTheDocument();
     cleanup();
+    // Sem máximo = uma por vez, sem seletor (de volta em 2026-11-30).
     render(
       <ServiceConfigurator
         products={[{ ...product, pricing: { mode: "FIXED" }, priceCents: 1500 }]}
+        context={context}
+        filters={null}
+        emptyMessage="vazio"
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Aumentar a quantidade" })).not.toBeInTheDocument();
+    cleanup();
+    render(
+      <ServiceConfigurator
+        products={[{ ...product, pricing: { mode: "FIXED", maxUnits: 1000 }, priceCents: 1500 }]}
         context={context}
         filters={null}
         emptyMessage="vazio"

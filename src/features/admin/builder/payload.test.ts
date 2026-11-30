@@ -3,7 +3,7 @@ import { cleanCategories, cleanServers, draftCategoriesToPayload } from "./paylo
 import type { BuilderCategory } from "./types";
 
 describe("draftCategoriesToPayload", () => {
-  it("leva só id e label nos dois níveis — key e slug ficam na tela", () => {
+  it("leva só id, label e o olho nos dois níveis — key e slug ficam na tela", () => {
     const draft: BuilderCategory[] = [
       {
         id: "c1",
@@ -22,12 +22,18 @@ describe("draftCategoriesToPayload", () => {
       {
         id: "c1",
         label: "Moedas",
+        isHidden: false,
         children: [
-          { id: "s1", label: "Ouro" },
-          { id: undefined, label: "Prata" },
+          { id: "s1", label: "Ouro", isHidden: false },
+          { id: undefined, label: "Prata", isHidden: false },
         ],
       },
-      { id: undefined, label: "Nova", children: [{ id: undefined, label: "Filha nova" }] },
+      {
+        id: undefined,
+        label: "Nova",
+        isHidden: false,
+        children: [{ id: undefined, label: "Filha nova", isHidden: false }],
+      },
     ]);
   });
 });
@@ -109,5 +115,26 @@ describe("cleanServers (plataforma, 2026-11-22)", () => {
       { id: "c", label: "Std" },
       { id: undefined, label: "Nintendo" },
     ]);
+  });
+});
+
+describe("olho da categoria (2026-11-30)", () => {
+  it("o rascunho manda o olho nos dois níveis", () => {
+    const draft: BuilderCategory[] = [
+      { id: "c1", key: "c1", label: "Moedas", isHidden: true, children: [{ id: "s1", key: "s1", label: "Ouro", isHidden: true }] },
+    ];
+    expect(draftCategoriesToPayload(draft)).toEqual([
+      { id: "c1", label: "Moedas", isHidden: true, children: [{ id: "s1", label: "Ouro", isHidden: true }] },
+    ]);
+  });
+
+  it("cleanCategories só deixa passar booleano de verdade", () => {
+    const result = cleanCategories([
+      { id: "c1", label: "Moedas", isHidden: true, children: [{ label: "Ouro", isHidden: "sim" }] },
+    ]);
+    expect(result).toEqual({
+      ok: true,
+      data: [{ id: "c1", label: "Moedas", isHidden: true, children: [{ id: undefined, label: "Ouro" }] }],
+    });
   });
 });

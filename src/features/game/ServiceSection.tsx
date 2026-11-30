@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buildHref, scopedCategories, type CatalogQuery } from "./catalog";
+import { buildHref, scopedCategories, serverHref, type CatalogQuery } from "./catalog";
 import { getServiceProducts } from "./content";
 import { ALL_LABEL, pillClassName } from "./pill";
 import { ServiceConfigurator } from "./ServiceConfigurator";
@@ -75,7 +75,7 @@ export async function ServiceSection({
               return (
                 <Link
                   key={item.slug}
-                  href={buildHref(page.slug, query, { server: item.slug, categories: [] })}
+                  href={serverHref(page.slug, query, item)}
                   scroll={false}
                   role="radio"
                   aria-checked={active}

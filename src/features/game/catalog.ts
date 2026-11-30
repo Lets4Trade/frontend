@@ -1,4 +1,4 @@
-import type { GameCategory, GamePage, GameProduct, GameTab } from "./types";
+import type { GameCategory, GamePage, GameProduct, GameServer, GameTab } from "./types";
 import { gameHref } from "@/features/game/href";
 
 /**
@@ -97,23 +97,21 @@ export function parseCatalogQuery(
   const rawSort = first(params[PARAM.sort]);
   const rawPage = Number.parseInt(first(params[PARAM.page]) ?? "1", 10);
 
-  // Abas por servidor (2026-11-17). A ABA manda: o servidor tem de ser um dos
-  // dela (senão vale o primeiro dela). Sem `?aba=` mas com servidor, a aba
-  // padrão é a primeira que aparece NAQUELE servidor.
+  // Abas por servidor. Desde 2026-11-30 (pedido do usuário) o SERVIDOR manda:
+  // todos ficam escolhíveis em qualquer aba, e se a aba pedida não aparece no
+  // servidor escolhido, vale a primeira aba dele (`tabForServer`). Sem
+  // `?servidor=`, o padrão é o primeiro servidor da aba pedida — um link para
+  // uma aba restrita continua abrindo nela.
   const validServer = rawServer && serverSlugs.has(rawServer) ? rawServer : null;
-  const productTabs = page.tabs.filter((item) => item.layout !== "LINK");
-  const tab =
-    rawTab && tabIds.has(rawTab)
-      ? rawTab
-      : validServer
-        ? (productTabs.find((item) => tabShowsOnServer(item, validServer))?.id ?? page.activeTabId)
-        : page.activeTabId;
-  const tabEntry = productTabs.find((item) => item.id === tab);
-  const allowed = page.servers.items.filter((item) => !tabEntry || tabShowsOnServer(tabEntry, item.slug));
+  const requestedTab = rawTab && tabIds.has(rawTab) ? rawTab : null;
+  const requestedEntry = requestedTab ? page.tabs.find((item) => item.id === requestedTab) : undefined;
   const server =
-    validServer && allowed.some((item) => item.slug === validServer)
-      ? validServer
-      : (allowed[0]?.slug ?? page.servers.items[0]?.slug ?? "");
+    validServer ??
+    (requestedEntry ? page.servers.items.find((item) => tabShowsOnServer(requestedEntry, item.slug))?.slug : undefined) ??
+    page.servers.items[0]?.slug ??
+    "";
+  const wantedTab = requestedTab ?? page.activeTabId;
+  const tab = server ? tabForServer(page.tabs, wantedTab, server) : wantedTab;
   // Pais E filhas (contrato C da FASE 4), mas só as do ESCOPO escolhido: uma
   // categoria de outro servidor/aba na URL não filtra nada aqui.
   const categoryIds = new Set(
@@ -169,24 +167,51 @@ export function tabShowsOnServer(tab: Pick<GameTab, "serverSlugs">, server: stri
 }
 
 /**
- * Recorta a página para a escolha atual (2026-11-17): a fileira de abas só
- * com as que aparecem no SERVIDOR escolhido, e os servidores só os da ABA
- * aberta. Feito uma vez, depois do `parseCatalogQuery` — as seções recebem a
- * página recortada e nenhuma precisa saber da regra. Jogo sem servidor: igual.
+ * A aba que vale em `server` (2026-11-30): a `current` se ela aparece lá;
+ * senão a PRIMEIRA aba de produto (fora as de link) que aparece. Nenhuma =
+ * fica a `current` (o backend já tira aba sem servidor nenhum).
+ */
+export function tabForServer(tabs: readonly GameTab[], current: string, server: string): string {
+  const productTabs = tabs.filter((item) => item.layout !== "LINK");
+  const entry = productTabs.find((item) => item.id === current);
+  if (entry && tabShowsOnServer(entry, server)) return current;
+  return productTabs.find((item) => tabShowsOnServer(item, server))?.id ?? current;
+}
+
+/**
+ * Recorta a página para a escolha atual: a fileira de abas só com as que
+ * aparecem no SERVIDOR escolhido (2026-11-17). Os servidores, desde
+ * 2026-11-30, são TODOS (pedido do usuário: só apareciam os da aba aberta);
+ * o que não tem a aba aberta leva `switchTab`, a primeira aba dele, e o link
+ * vai para lá (`serverHref`). Feito uma vez, depois do `parseCatalogQuery`.
+ * Jogo sem servidor: igual.
  */
 export function scopePageToQuery(page: GamePage, query: CatalogQuery): GamePage {
   if (page.servers.items.length === 0) return page;
-  const current = page.tabs.find((item) => item.id === query.tab && item.layout !== "LINK");
   return {
     ...page,
     tabs: page.tabs.filter((item) => tabShowsOnServer(item, query.server)),
     servers: {
       ...page.servers,
-      items: current
-        ? page.servers.items.filter((item) => tabShowsOnServer(current, item.slug))
-        : page.servers.items,
+      items: page.servers.items.map((item) => {
+        const target = tabForServer(page.tabs, query.tab, item.slug);
+        return target === query.tab ? item : { ...item, switchTab: target };
+      }),
     },
   };
+}
+
+/**
+ * Link de um botão de servidor (2026-11-30): mesma aba e filtros; se a aba
+ * aberta não existe nele, vai para a primeira aba dele, sem categoria (as
+ * categorias são de cada servidor e aba).
+ */
+export function serverHref(slug: string, query: CatalogQuery, server: GameServer) {
+  return buildHref(
+    slug,
+    query,
+    server.switchTab ? { server: server.slug, tab: server.switchTab, categories: [] } : { server: server.slug },
+  );
 }
 
 /** A aba ativa da query (nunca uma LINK). */

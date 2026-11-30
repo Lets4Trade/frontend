@@ -17,7 +17,16 @@ import { itemCount, useCart, useCartHydrated } from "./store";
  * `localStorage` do visitante, e pintar o número na primeira renderização do
  * cliente acusaria divergência. Ver `useCartHydrated`.
  */
-export function CartButton({ tiers, gifts }: { tiers: LoyaltyTierRule[]; gifts: PublicGift[] }) {
+export function CartButton({
+  tiers,
+  gifts,
+  minOrderCents = 0,
+}: {
+  tiers: LoyaltyTierRule[];
+  gifts: PublicGift[];
+  /** Compra mínima (Configurações → Pagamento, 2026-11-30); 0 = sem. */
+  minOrderCents?: number;
+}) {
   const items = useCart((state) => state.items);
   const open = useCart((state) => state.open);
   const hydrated = useCartHydrated();
@@ -58,7 +67,7 @@ export function CartButton({ tiers, gifts }: { tiers: LoyaltyTierRule[]; gifts: 
         ) : null}
       </button>
 
-      <CartDrawer tiers={tiers} gifts={gifts} />
+      <CartDrawer tiers={tiers} gifts={gifts} minOrderCents={minOrderCents} />
     </>
   );
 }

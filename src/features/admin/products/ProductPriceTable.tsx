@@ -12,13 +12,15 @@ import {
 } from "react";
 import { cn } from "@/lib/cn";
 import { ServerName } from "../ServerName";
+import { MAX_DISCOUNT_PERCENT, discountedCents } from "@/features/game/discount";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
 import type { AdminGame } from "../catalog";
-import { saveProductPricesAction } from "./actions";
+import { duplicateProductsAction, saveProductPricesAction } from "./actions";
 import { categorySelectOptions } from "./categoryOptions";
 import type { OrderableProduct } from "./ordering";
 import {
   BIG_CHANGE_RATIO,
+  MAX_DUPLICATE_BATCH,
   NAME_MAX,
   NO_CATEGORY,
   applyPercent,
@@ -28,10 +30,12 @@ import {
   changeRatio,
   formatPriceInput,
   groupRowsByCategory,
+  parseDiscountInput,
   parseMinUnitsInput,
   parseNameInput,
   parsePercent,
   parsePriceInput,
+  siblingCategory,
 } from "./prices";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
@@ -40,11 +44,19 @@ const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDi
 type Server = { id: string; label: string; platform?: string | null };
 type Category = AdminGame["categories"][number];
 type Option = { value: string; label: string };
-type Saved = { priceCents: number; name: string; categoryId: string | null; hidden: boolean; minUnits: number };
+type Saved = {
+  priceCents: number;
+  name: string;
+  categoryId: string | null;
+  hidden: boolean;
+  minUnits: number;
+  serverId: string | null;
+  discountPercent: number;
+};
 /** Filtro "Na loja" (2026-11-17). */
 type StoreFilter = "" | "visible" | "hidden";
 /** Colunas de texto navegáveis por Enter / ↑ / ↓. */
-type Column = "name" | "price" | "min";
+type Column = "name" | "price" | "min" | "discount";
 
 /**
  * "Editar preços" (2026-10-01, fora do Figma): a aba inteira numa tabela tipo
@@ -66,6 +78,11 @@ type Column = "name" | "price" | "min";
  *    extras se editam no produto; o filtro as considera.
  *  - Aba de CATÁLOGO (2026-11-26): a linha também troca a QUANTIDADE MÍNIMA
  *    por compra (a mesma do formulário do produto; vazio = 1, sem mínimo).
+ *  - SERVIDOR (2026-11-30): a linha troca, como a categoria, e a categoria
+ *    vai junto para a irmã do destino (mesmo nome; sem irmã = Sem categoria).
+ *    Só os servidores em que a aba aparece.
+ *  - DUPLICAR (2026-11-30): cópia dos marcados no mesmo servidor ("(cópia)")
+ *    ou em outro (mesmo nome). Grava NA HORA — por isso pede a tela salva.
  *  - O salvar é tudo ou nada; se alguém mudou um produto enquanto a tela estava
  *    aberta, nada é gravado e a mensagem diz qual.
  */
@@ -76,6 +93,7 @@ export function ProductPriceTable({
   packages,
   catalog,
   servers,
+  tabServerIds,
   categories,
   initialServerId,
   initialCategoryId,
@@ -90,6 +108,8 @@ export function ProductPriceTable({
   /** Aba de catálogo (2026-11-26): mostra a coluna da quantidade mínima. */
   catalog: boolean;
   servers: Server[];
+  /** Servidores em que a aba aparece (vazio/ausente = todos), 2026-11-30. */
+  tabServerIds?: string[];
   /** Todas as categorias do jogo (lista plana com escopo). */
   categories: Category[];
   initialServerId: string;
@@ -110,6 +130,8 @@ export function ProductPriceTable({
             categoryId: item.categoryId ?? null,
             hidden: Boolean(item.hidden),
             minUnits: item.minUnits ?? 1,
+            serverId: item.serverId ?? null,
+            discountPercent: item.discountPercent ?? 0,
           },
         ]),
       ),
@@ -123,6 +145,10 @@ export function ProductPriceTable({
   const [removeDrafts, setRemoveDrafts] = useState<Record<string, boolean>>({});
   // Quantidade mínima (2026-11-26): o texto digitado, como o preço.
   const [minDrafts, setMinDrafts] = useState<Record<string, string>>({});
+  // Servidor (2026-11-30): o id escolhido na linha.
+  const [serverDrafts, setServerDrafts] = useState<Record<string, string>>({});
+  // Desconto do pacote (2026-11-30): o texto digitado, como a mínima.
+  const [discountDrafts, setDiscountDrafts] = useState<Record<string, string>>({});
   // Excluídos no último salvar: somem da tabela sem esperar o refresh.
   const [removedIds, setRemovedIds] = useState<Set<string>>(() => new Set());
   const [storeFilter, setStoreFilter] = useState<StoreFilter>("");
@@ -138,8 +164,12 @@ export function ProductPriceTable({
   const [search, setSearch] = useState("");
   const [percent, setPercent] = useState("");
   const [bulkCategory, setBulkCategory] = useState("");
+  const [bulkServer, setBulkServer] = useState("");
+  // Destino do "Duplicar": "" = cada cópia no servidor do original.
+  const [duplicateTarget, setDuplicateTarget] = useState("");
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  const [duplicating, startDuplicate] = useTransition();
   const inputs = useRef(new Map<string, HTMLInputElement>());
   const toolbar = useRef<HTMLDivElement>(null);
 
@@ -175,6 +205,11 @@ export function ProductPriceTable({
     return map;
   }, [categories, tabId, servers]);
   const rowOptions = (rowServerId: string | null | undefined) => optionsByServer.get(rowServerId ?? "") ?? [];
+  /** Servidores que a linha pode receber: só os em que a aba aparece. */
+  const movableServers = useMemo(
+    () => (tabServerIds?.length ? servers.filter((server) => tabServerIds.includes(server.id)) : servers),
+    [servers, tabServerIds],
+  );
 
   const rows = useMemo(
     () =>
@@ -187,8 +222,13 @@ export function ProductPriceTable({
             hidden: Boolean(item.hidden),
             minUnits: item.minUnits ?? 1,
           }),
+        }))
+        // Rótulo do servidor segue o id gravado (troca de servidor, 2026-11-30).
+        .map((row) => ({
+          ...row,
+          serverLabel: servers.find((server) => server.id === row.serverId)?.label ?? row.serverLabel,
         })),
-    [initial, current, removedIds],
+    [initial, current, removedIds, servers],
   );
   const visible = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
@@ -266,6 +306,8 @@ export function ProductPriceTable({
     hidden: hiddenDrafts,
     remove: removeDrafts,
     minUnits: minDrafts,
+    server: serverDrafts,
+    discount: discountDrafts,
   });
   const removeCount = changes.filter((change) => change.remove).length;
   const invalidSet = new Set(invalid);
@@ -293,8 +335,35 @@ export function ProductPriceTable({
     setMessage(null);
   }
 
+  function setDiscountDraft(id: string, value: string) {
+    setDiscountDrafts((prev) => ({ ...prev, [id]: value }));
+    setMessage(null);
+  }
+
   function setMinDraft(id: string, value: string) {
     setMinDrafts((prev) => ({ ...prev, [id]: value }));
+    setMessage(null);
+  }
+
+  /**
+   * Servidor da linha (2026-11-30): a categoria segue para a irmã no destino
+   * — a do servidor antigo não vale lá (o backend recusaria).
+   */
+  function setServerDraft(row: { id: string; serverId?: string | null; categoryId?: string | null }, value: string) {
+    if (!value) return;
+    setServerDrafts((prev) => {
+      const next = { ...prev };
+      if (value === (row.serverId ?? "")) delete next[row.id];
+      else next[row.id] = value;
+      return next;
+    });
+    setCategoryDrafts((prev) => {
+      const next = { ...prev };
+      const mapped = siblingCategory(categories, prev[row.id] ?? row.categoryId, value);
+      if (mapped === (row.categoryId ?? "")) delete next[row.id];
+      else next[row.id] = mapped;
+      return next;
+    });
     setMessage(null);
   }
 
@@ -440,6 +509,61 @@ export function ProductPriceTable({
     );
   }
 
+  /** "Trocar servidor" dos marcados NA VISTA (2026-11-30). */
+  function moveCheckedToServer() {
+    if (!bulkServer) {
+      setMessage({ tone: "error", text: "Escolha o servidor de destino." });
+      return;
+    }
+    if (visibleChecked.length === 0) {
+      setMessage({ tone: "error", text: "Marque os produtos que devem mudar de servidor." });
+      return;
+    }
+    for (const row of visibleChecked) setServerDraft(row, bulkServer);
+  }
+
+  /**
+   * "Duplicar" (2026-11-30): grava NA HORA, então pede a tela sem rascunho —
+   * a cópia sai do que está GRAVADO, e um preço digitado e não salvo não iria
+   * junto (pareceria perdido).
+   */
+  function duplicateChecked() {
+    const targets = visibleChecked;
+    if (targets.length === 0) {
+      setMessage({ tone: "error", text: "Marque os produtos que devem ser duplicados." });
+      return;
+    }
+    if (dirty) {
+      setMessage({ tone: "error", text: "Salve ou descarte as alterações antes de duplicar." });
+      return;
+    }
+    if (targets.length > MAX_DUPLICATE_BATCH) {
+      setMessage({ tone: "error", text: `Duplique no máximo ${MAX_DUPLICATE_BATCH} produtos de cada vez.` });
+      return;
+    }
+    const target = duplicateTarget || null;
+    startDuplicate(async () => {
+      const result = await runAction(
+        () => duplicateProductsAction(gameId, targets.map((row) => row.id), target),
+        { ok: false as const, message: ACTION_FAILED_MESSAGE },
+      );
+      if (!result.ok) {
+        setMessage({ tone: "error", text: result.message });
+        return;
+      }
+      const label = target ? (servers.find((server) => server.id === target)?.label ?? "outro servidor") : null;
+      const plural = result.created === 1 ? "" : "s";
+      setChecked(new Set());
+      setMessage({
+        tone: "ok",
+        text: label
+          ? `${result.created} produto${plural} duplicado${plural} em ${label}.`
+          : `${result.created} produto${plural} duplicado${plural} (com "(cópia)" no nome).`,
+      });
+      router.refresh();
+    });
+  }
+
   function discard() {
     setPriceDrafts({});
     setNameDrafts({});
@@ -447,6 +571,8 @@ export function ProductPriceTable({
     setHiddenDrafts({});
     setRemoveDrafts({});
     setMinDrafts({});
+    setServerDrafts({});
+    setDiscountDrafts({});
     setMessage(null);
   }
 
@@ -500,6 +626,8 @@ export function ProductPriceTable({
             categoryId: change.categoryId === undefined ? saved.categoryId : change.categoryId,
             hidden: change.hidden ?? saved.hidden,
             minUnits: change.minUnits ?? saved.minUnits,
+            serverId: change.serverId ?? saved.serverId,
+            discountPercent: change.discountPercent ?? saved.discountPercent,
           });
         }
         return next;
@@ -515,6 +643,8 @@ export function ProductPriceTable({
       setHiddenDrafts({});
       setRemoveDrafts({});
       setMinDrafts({});
+      setServerDrafts({});
+      setDiscountDrafts({});
       setMessage({
         tone: "ok",
         text:
@@ -527,7 +657,7 @@ export function ProductPriceTable({
   }
 
   /** Colunas da tabela: a da quantidade mínima só existe no catálogo. */
-  const columns = catalog ? 10 : 9;
+  const columns = catalog ? 11 : 9;
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -654,6 +784,66 @@ export function ProductPriceTable({
             </button>
           </div>
         ) : null}
+
+        {/* Trocar servidor em lote: só do `sm` para cima — no celular a barra
+            fixa já ocupa meia tela, e lá a troca é pela própria linha. */}
+        {movableServers.length > 1 ? (
+          <div className="hidden flex-wrap items-center gap-[8px] sm:flex">
+            <label htmlFor="mover-servidor" className="font-poppins text-[13px] text-brand-fg-muted">
+              Trocar servidor
+            </label>
+            <select
+              id="mover-servidor"
+              value={bulkServer}
+              onChange={(event) => setBulkServer(event.target.value)}
+              className="h-[36px] max-w-[180px] rounded-[10px] border border-white/10 bg-black/30 px-[10px] font-poppins text-[13px] text-white"
+            >
+              <option value="">Servidor…</option>
+              {movableServers.map((server) => (
+                <option key={server.id} value={server.id}>
+                  {server.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={moveCheckedToServer}
+              disabled={visibleChecked.length === 0 || !bulkServer}
+              className="h-[36px] rounded-full border border-white/15 px-[14px] font-poppins text-[12px] font-bold text-white/85 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              TROCAR
+            </button>
+          </div>
+        ) : null}
+
+        {/* Duplicar (2026-11-30): grava na hora, no mesmo servidor ou em outro. */}
+        <div className={cn("flex flex-wrap items-center gap-[8px]", visibleChecked.length === 0 && "hidden sm:flex")}>
+          {movableServers.length > 0 ? (
+            <select
+              value={duplicateTarget}
+              onChange={(event) => setDuplicateTarget(event.target.value)}
+              aria-label="Onde criar as cópias"
+              className="h-[36px] max-w-[200px] rounded-[10px] border border-white/10 bg-black/30 px-[10px] font-poppins text-[13px] text-white"
+            >
+              <option value="">No mesmo servidor</option>
+              {movableServers.map((server) => (
+                <option key={server.id} value={server.id}>
+                  Em {server.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <button
+            type="button"
+            onClick={duplicateChecked}
+            disabled={visibleChecked.length === 0 || duplicating || pending}
+            title={dirty ? "Salve ou descarte as alterações antes de duplicar" : "Cria cópias dos marcados agora"}
+            className="flex h-[36px] items-center gap-[6px] rounded-full border border-white/15 px-[12px] font-poppins text-[12px] font-bold text-white/85 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <CopyIcon className="size-[15px]" />
+            {duplicating ? "DUPLICANDO..." : "DUPLICAR"}
+          </button>
+        </div>
 
         {/* Oculto do site e excluir em lote (2026-11-17). */}
         <div className={cn("flex flex-wrap items-center gap-[8px]", visibleChecked.length === 0 && "hidden sm:flex")}>
@@ -782,6 +972,14 @@ export function ProductPriceTable({
                   Qtd. mín.
                 </th>
               ) : null}
+              {catalog ? (
+                <th
+                  className="hidden w-[92px] px-[10px] py-[10px] text-right font-bold sm:table-cell"
+                  title="Desconto do pacote em % (0 = sem desconto), o mesmo do produto"
+                >
+                  Desc. %
+                </th>
+              ) : null}
               <th className="hidden py-[10px] text-right font-bold sm:table-cell">
                 {quoted ? "Base atual" : "Preço atual"}
               </th>
@@ -864,16 +1062,20 @@ export function ProductPriceTable({
         </table>
       </div>
       <p className="font-poppins text-[12px] text-brand-fg-subtle">
-        Enter ou ↓ vai para o próximo campo da mesma coluna ({catalog ? "nome, quantidade mínima ou preço" : "nome ou preço"}),
+        Enter ou ↓ vai para o próximo campo da mesma coluna ({catalog ? "nome, quantidade mínima, desconto ou preço" : "nome ou preço"}),
         ↑ volta. O ajuste em % é sobre o preço
         atual e, como o &quot;Mover para&quot;, vale só para os marcados dentro dos filtros, inclusive os de um grupo
         recolhido (o cabeçalho do grupo mostra quantos estão marcados). A seta de cada categoria recolhe o grupo.
         Cada produto só aceita as
-        categorias do servidor dele. O olho oculta o produto da loja (ele continua aqui); a lixeira exclui (dá para
+        categorias do servidor dele; trocar o servidor leva a categoria para a de mesmo nome no destino (ou
+        &quot;Sem categoria&quot;). Duplicar grava na hora: no mesmo servidor a cópia ganha &quot;(cópia)&quot;
+        no nome; em outro servidor fica com o mesmo nome. O olho oculta o produto da loja (ele continua aqui); a lixeira exclui (dá para
         reativar na Central do jogo). Nada muda na loja até salvar.
         {quoted ? " Nesta aba o valor é a base da regra de preço de cada produto." : ""}
         {catalog
-          ? " Qtd. mín. é a compra mínima do produto (o card da loja já começa nela); vazio ou 1 = sem mínimo."
+          ? " Qtd. mín. é a compra mínima do produto (o card da loja já começa nela); vazio ou 1 = sem mínimo." +
+            " Desc. % é o desconto do pacote, o mesmo do produto: o card mostra o selo e o preço cheio riscado;" +
+            " embaixo do campo aparece o que o cliente paga. Vazio ou 0 = sem desconto."
           : ""}
         {packages
           ? " Nesta aba, o MESMO nome em servidores diferentes forma um pacote só: ao renomear, renomeie em todos os servidores."
@@ -894,12 +1096,15 @@ export function ProductPriceTable({
     const nameInvalid = nameDraft !== undefined && parseNameInput(nameDraft) === null;
     const nameChanged = nameDraft !== undefined && !nameInvalid && nameDraft.trim() !== row.name;
 
+    // Servidor (2026-11-30): o escolhido na linha manda nas opções de categoria.
+    const serverValue = serverDrafts[row.id] ?? row.serverId ?? "";
+    const serverChanged = serverValue !== (row.serverId ?? "");
     const categoryValue = categoryDrafts[row.id] ?? row.categoryId ?? "";
     const categoryChanged = categoryValue !== (row.categoryId ?? "");
     const category = (
       <CategorySelect
         value={categoryValue}
-        options={rowOptions(row.serverId)}
+        options={rowOptions(serverValue || null)}
         savedId={row.categoryId}
         savedLabel={row.categoryId ? (categoryLabels.get(row.categoryId) ?? "Categoria removida") : ""}
         changed={categoryChanged}
@@ -914,11 +1119,48 @@ export function ProductPriceTable({
     const minInvalid = minDraft !== undefined && minParsed === null;
     const minChanged = minParsed !== null && minParsed !== row.minUnits;
 
+    // Desconto do pacote (2026-11-30), só no catálogo.
+    const discountNow = row.discountPercent ?? 0;
+    const discountDraft = discountDrafts[row.id];
+    const discountParsed = discountDraft === undefined ? discountNow : parseDiscountInput(discountDraft);
+    const discountInvalid = discountDraft !== undefined && discountParsed === null;
+    const discountChanged = discountParsed !== null && discountParsed !== discountNow;
+
     // Oculto do site (o olho) e excluir (a lixeira), 2026-11-17.
     const hiddenNow = hiddenDrafts[row.id] ?? Boolean(row.hidden);
     const hiddenChanged = hiddenNow !== Boolean(row.hidden);
     const willRemove = Boolean(removeDrafts[row.id]);
     const rowLabel = `${row.name}${row.serverLabel ? ` (${row.serverLabel})` : ""}`;
+    const serverSelect =
+      movableServers.length > 0 ? (
+        <select
+          value={serverValue}
+          disabled={willRemove}
+          onChange={(event) => setServerDraft(row, event.target.value)}
+          aria-label={`Servidor de ${rowLabel}`}
+          className={cn(
+            "h-[34px] w-full min-w-0 rounded-[10px] border bg-black/30 px-[8px] text-[12px] text-white",
+            serverChanged ? "border-brand-orange/70 font-bold" : "border-white/10",
+          )}
+        >
+          {/* Servidor gravado fora da lista (aba restrita, servidor sumido):
+              aparece mesmo assim, para a linha não fingir outro. */}
+          {!serverValue ? <option value="">Sem servidor</option> : null}
+          {serverValue && !movableServers.some((server) => server.id === serverValue) ? (
+            <option value={serverValue}>{row.serverLabel ?? "Servidor removido"}</option>
+          ) : null}
+          {movableServers.map((server) => (
+            <option key={server.id} value={server.id}>
+              {server.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <ServerName
+          label={row.serverLabel ?? "Sem servidor"}
+          platform={servers.find((server) => server.id === row.serverId)?.platform}
+        />
+      );
     /** O campo da mínima. `nav`: o da coluna (computador), que anda com Enter / ↑ / ↓. */
     const minInput = (nav: boolean) => (
       <input
@@ -949,6 +1191,41 @@ export function ProductPriceTable({
         )}
       />
     );
+    /** O campo do desconto. `nav`: o da coluna (computador), que anda com Enter / ↑ / ↓. */
+    const discountInput = (nav: boolean) => (
+      <input
+        ref={
+          nav
+            ? (element) => {
+                if (element) inputs.current.set(`discount:${row.id}`, element);
+                else inputs.current.delete(`discount:${row.id}`);
+              }
+            : undefined
+        }
+        inputMode="numeric"
+        autoComplete="off"
+        disabled={willRemove}
+        value={discountDraft ?? (discountNow > 0 ? String(discountNow) : "")}
+        placeholder="0"
+        onChange={(event) => setDiscountDraft(row.id, event.target.value)}
+        onFocus={(event) => {
+          event.target.select();
+          keepVisible(event.target);
+        }}
+        onKeyDown={nav ? (event) => onFieldKey(event, index, "discount") : undefined}
+        aria-label={`Desconto de ${rowLabel}`}
+        aria-invalid={discountInvalid || undefined}
+        title={discountInvalid ? `Use um número inteiro de 0 a ${MAX_DISCOUNT_PERCENT}.` : undefined}
+        className={cn(
+          "h-[34px] w-full rounded-[10px] border bg-black/30 px-[8px] text-right text-white placeholder:text-white/30 sm:px-[10px]",
+          discountInvalid ? "border-red-9" : discountChanged ? "border-brand-orange/70 font-bold" : "border-white/10",
+        )}
+      />
+    );
+    // O que o cliente paga com o desconto (preço novo, se digitado): a mesma
+    // conta da loja (`discountedCents`).
+    const salePreview =
+      discountParsed && discountParsed > 0 && parsed !== null ? discountedCents(parsed, discountParsed) : null;
     const removeButton = (
       <button
         type="button"
@@ -970,7 +1247,8 @@ export function ProductPriceTable({
         key={row.id}
         className={cn(
           "border-b border-white/5 last:border-b-0",
-          (changed || nameChanged || categoryChanged || hiddenChanged || minChanged) && "bg-brand-orange/[0.07]",
+          (changed || nameChanged || categoryChanged || hiddenChanged || minChanged || serverChanged || discountChanged) &&
+            "bg-brand-orange/[0.07]",
           invalidSet.has(row.id) && "bg-red-9/10",
           willRemove && "bg-red-9/[0.12]",
         )}
@@ -1046,13 +1324,17 @@ export function ProductPriceTable({
               <span className="w-[96px]">{minInput(false)}</span>
             </label>
           ) : null}
+          {catalog ? (
+            <label className="mt-[4px] flex items-center gap-[8px] text-[11px] text-brand-fg-subtle sm:hidden">
+              <span className="shrink-0">Desc. %</span>
+              <span className="w-[96px]">{discountInput(false)}</span>
+              {salePreview !== null ? <span className="truncate">paga {brl.format(salePreview / 100)}</span> : null}
+            </label>
+          ) : null}
+          {/* Servidor sob o nome até o `lg` (a coluna própria só cabe lá). */}
+          <div className="mt-[4px] text-[11px] text-brand-fg-subtle lg:hidden">{serverSelect}</div>
           <span className="mt-[2px] block truncate text-[11px] text-brand-fg-subtle sm:hidden">
             <span className={changed ? "line-through" : undefined}>{brl.format(row.priceCents / 100)}</span>
-            {" · "}
-            {row.serverLabel ?? "Sem servidor"}
-          </span>
-          <span className="mt-[2px] hidden truncate text-[11px] text-brand-fg-subtle sm:block lg:hidden">
-            {row.serverLabel ?? "Sem servidor"}
           </span>
           {willRemove ? (
             <span className="mt-[2px] block text-[11px] font-bold text-red-9">
@@ -1067,13 +1349,21 @@ export function ProductPriceTable({
           ) : null}
         </td>
         <td className="hidden px-[10px] py-[6px] sm:table-cell">{category}</td>
-        <td className="hidden py-[6px] text-brand-fg-subtle lg:table-cell">
-          <ServerName
-            label={row.serverLabel ?? "Sem servidor"}
-            platform={servers.find((server) => server.id === row.serverId)?.platform}
-          />
-        </td>
+        <td className="hidden w-[200px] px-[10px] py-[6px] text-brand-fg-subtle lg:table-cell">{serverSelect}</td>
         {catalog ? <td className="hidden px-[10px] py-[6px] sm:table-cell">{minInput(true)}</td> : null}
+        {catalog ? (
+          <td className="hidden px-[10px] py-[6px] align-middle sm:table-cell">
+            {discountInput(true)}
+            {salePreview !== null ? (
+              <span
+                className="mt-[2px] block text-right text-[10px] whitespace-nowrap text-brand-fg-subtle"
+                title="O que o cliente paga com o desconto"
+              >
+                {brl.format(salePreview / 100)}
+              </span>
+            ) : null}
+          </td>
+        ) : null}
         <td
           className={cn(
             "hidden py-[6px] text-right sm:table-cell",
@@ -1265,6 +1555,15 @@ function ChevronIcon({ open, className }: { open: boolean; className?: string })
       className={cn("transition-transform", open && "rotate-90", className)}
     >
       <path d="m9 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+function CopyIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
     </svg>
   );
 }

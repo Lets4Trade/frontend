@@ -104,6 +104,17 @@ export function minInstallmentFrom(raw: string | null | undefined): number {
   return Math.min(MIN_INSTALLMENT_CEIL_CENTS, Math.max(MIN_INSTALLMENT_FLOOR_CENTS, Number(text) * 100));
 }
 
+/**
+ * Compra mínima do painel (extra `compra-minima`, reais) em centavos; 0 = sem
+ * mínimo. Espelho de `minOrderFrom` do backend, que é quem recusa o pedido.
+ */
+export const MIN_ORDER_CEIL_CENTS = 1_000_000;
+export function minOrderFrom(raw: string | null | undefined): number {
+  const text = (raw ?? "").trim();
+  if (!/^\d{1,6}$/.test(text)) return 0;
+  return Math.min(MIN_ORDER_CEIL_CENTS, Number(text) * 100);
+}
+
 /** Parcelas possíveis: o limite da loja e a parcela mínima, o que for menor. */
 export function maxInstallmentsFor(
   amountCents: number,

@@ -376,11 +376,13 @@ function renderPanel(
  * sem id) colidiriam como chave de React e o cursor pularia entre os campos.
  */
 function toDraft(game: BuilderGame): Draft {
-  const toItem = (row: { id: string; label: string; slug: string }): BuilderListItem => ({
+  const toItem = (row: { id: string; label: string; slug: string; isHidden?: boolean }): BuilderListItem => ({
     id: row.id,
     label: row.label,
     slug: row.slug,
     key: row.id,
+    // Olho da categoria (2026-11-30).
+    isHidden: row.isHidden === true,
   });
 
   return {

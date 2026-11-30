@@ -114,6 +114,7 @@ export function CheckoutClient({
   referencesHref,
   installmentLimit = MAX_INSTALLMENTS,
   minInstallmentCents = DEFAULT_MIN_INSTALLMENT_CENTS,
+  minOrderCents = 0,
   savedCards = [],
   gameNames = {},
   customerName,
@@ -142,6 +143,11 @@ export function CheckoutClient({
   installmentLimit?: number;
   /** Parcela mínima da loja, em centavos (Configurações → Pagamento, 2026-11-03). Só prévia. */
   minInstallmentCents?: number;
+  /**
+   * Compra mínima da loja, em centavos (Configurações → Pagamento,
+   * 2026-11-30); 0 = sem. Só AVISA e trava o botão — quem recusa é o backend.
+   */
+  minOrderCents?: number;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -182,6 +188,8 @@ export function CheckoutClient({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const subtotal = subtotalCents(items);
+  // Compra mínima (2026-11-30): sobre o subtotal dos itens, como no backend.
+  const missingForMinimum = minOrderCents > 0 && items.length > 0 ? Math.max(minOrderCents - subtotal, 0) : 0;
   const coinCents = loyalty?.coinCents || FALLBACK_COIN_CENTS;
 
   /**
@@ -740,9 +748,19 @@ export function CheckoutClient({
             </p>
           ) : null}
 
+          {hydrated && missingForMinimum > 0 ? (
+            <p
+              role="status"
+              className="mt-[25px] rounded-2xl border border-brand-orange/40 bg-brand-orange/10 px-4 py-3 text-center font-helvetica text-[14px] text-white"
+            >
+              A compra mínima é de <strong className="font-bold">{formatCents(minOrderCents)}</strong>. Faltam{" "}
+              {formatCents(missingForMinimum)} em itens.
+            </p>
+          ) : null}
+
           <button
             type="submit"
-            disabled={isSubmitting || !hydrated || items.length === 0}
+            disabled={isSubmitting || !hydrated || items.length === 0 || missingForMinimum > 0}
             className="mt-[26px] flex h-[50px] w-full items-center justify-center rounded-full border border-[var(--brand-stroke-soft)] bg-[image:var(--brand-orange-gradient)] font-poppins text-[16px] font-bold tracking-[0.16px] text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? "PROCESSANDO..." : `PAGAR ${formatCents(charge)}`}

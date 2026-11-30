@@ -25,6 +25,7 @@ import type {
   Draft,
 } from "./types";
 import { MAX_BANNERS } from "./types";
+import { EyeIcon } from "@/features/admin/products/ProductPriceTable";
 
 /**
  * Os painéis de edição do builder — um por etapa da lateral.
@@ -557,6 +558,7 @@ export function CategoryTreePanel({
               isFirst={index === 0}
               isLast={index === items.length - 1}
               onRename={(label) => patchCategory(category.key, { label })}
+              onToggleHidden={() => patchCategory(category.key, { isHidden: !category.isHidden })}
               onMove={(direction) => onChange(moveByKey(items, category.key, direction))}
               onRemove={() => onChange(items.filter((item) => item.key !== category.key))}
             />
@@ -571,6 +573,14 @@ export function CategoryTreePanel({
                       item={child}
                       isFirst={childIndex === 0}
                       isLast={childIndex === category.children.length - 1}
+                      hiddenByParent={category.isHidden === true}
+                      onToggleHidden={() =>
+                        patchCategory(category.key, {
+                          children: category.children.map((current) =>
+                            current.key === child.key ? { ...current, isHidden: !current.isHidden } : current,
+                          ),
+                        })
+                      }
                       onRename={(label) =>
                         patchCategory(category.key, {
                           children: category.children.map((current) =>
@@ -614,20 +624,24 @@ export function CategoryTreePanel({
       </button>
       <p className="-mt-[15px] font-poppins text-[13px] text-brand-fg-subtle">
         Remover uma categoria remove as subcategorias dela. Se alguma ainda tiver
-        produtos, a publicação é recusada com a contagem.
+        produtos, a publicação é recusada com a contagem. O olho oculta da loja a
+        categoria e os produtos dela (ocultar a categoria oculta as subcategorias
+        junto); tudo continua aqui no painel. Vale ao salvar.
       </p>
     </>
   );
 }
 
-/** Uma linha editável: campo + ↑ ↓ ✕. */
+/** Uma linha editável: campo + olho + ↑ ↓ ✕. */
 function ItemRow({
   label,
   fallback,
   item,
   isFirst,
   isLast,
+  hiddenByParent = false,
   onRename,
+  onToggleHidden,
   onMove,
   onRemove,
 }: {
@@ -636,13 +650,18 @@ function ItemRow({
   item: BuilderListItem;
   isFirst: boolean;
   isLast: boolean;
+  /** Subcategoria de uma categoria oculta: some da loja junto com a mãe. */
+  hiddenByParent?: boolean;
   onRename: (label: string) => void;
+  /** Olho (2026-11-30): oculta/mostra na loja. */
+  onToggleHidden: () => void;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }) {
   const name = item.label || fallback;
+  const hidden = item.isHidden === true;
   return (
-    <div className="flex items-end gap-[10px]">
+    <div className={`flex items-end gap-[10px] ${hidden || hiddenByParent ? "opacity-70" : ""}`}>
       <div className="min-w-0 flex-1">
         <TextField
           label={label}
@@ -651,6 +670,28 @@ function ItemRow({
           onChange={(event) => onRename(event.target.value)}
         />
       </div>
+      {/* Olho (2026-11-30, pedido do usuário): oculta da loja a categoria e os
+          produtos dela, como o do servidor. Vale ao salvar. */}
+      <button
+        type="button"
+        onClick={onToggleHidden}
+        aria-pressed={hidden}
+        aria-label={hidden ? `Mostrar ${name} na loja` : `Ocultar ${name} da loja`}
+        title={
+          hidden
+            ? "Oculta da loja, com os produtos (clique para mostrar)"
+            : hiddenByParent
+              ? "Oculta junto com a categoria de cima"
+              : "Visível na loja (clique para ocultar)"
+        }
+        className={`flex size-[50px] shrink-0 items-center justify-center rounded-[8px] border transition-colors ${
+          hidden
+            ? "border-brand-orange/60 bg-brand-orange/10 text-white/60 hover:text-white"
+            : "border-white/10 bg-[image:var(--brand-surface-fill)] text-white hover:opacity-90"
+        }`}
+      >
+        <EyeIcon off={hidden || hiddenByParent} className="size-[18px]" />
+      </button>
       <RowButton label={`Mover ${name} para cima`} onClick={() => onMove(-1)} disabled={isFirst}>
         ↑
       </RowButton>

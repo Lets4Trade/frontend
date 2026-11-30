@@ -6,8 +6,9 @@ import { canAccess } from "@/features/admin/permissions";
 import { revalidatePath } from "next/cache";
 import { apiDelete, apiPatchFormData, apiPost, apiPostFormData, apiPut } from "@/lib/serverApi";
 import { MAX_IMAGE_BYTES } from "../games/options";
+import { MAX_DISCOUNT_PERCENT } from "@/features/game/discount";
 import { isPriceCents, pricingSchema, type Pricing } from "@/features/pricing/quote";
-import { MAX_PRICE_BATCH, MAX_PRICE_CENTS, NAME_MAX, parseNameInput, type RowChange } from "./prices";
+import { MAX_DUPLICATE_BATCH, MAX_PRICE_BATCH, MAX_PRICE_CENTS, NAME_MAX, parseNameInput, type RowChange } from "./prices";
 import { createProductSchema, highlightsSchema, MAX_MIN_UNITS } from "./schema";
 import { tabContentSchema, type TabContent } from "../games/tabs/types";
 
@@ -462,6 +463,12 @@ export async function saveProductPricesAction(
       ...(item.remove === true ? { remove: true } : {}),
       // Quantidade mínima (2026-11-26), com a lida como trava.
       ...(item.minUnits === undefined ? {} : { minUnits: item.minUnits, expectedMinUnits: item.expectedMinUnits }),
+      // Desconto (2026-11-30), com o lido como trava.
+      ...(item.discountPercent === undefined
+        ? {}
+        : { discountPercent: item.discountPercent, expectedDiscountPercent: item.expectedDiscountPercent }),
+      // Servidor (2026-11-30), com o lido como trava.
+      ...(item.serverId === undefined ? {} : { serverId: item.serverId, expectedServerId: item.expectedServerId ?? null }),
     })),
   });
   if (!response.ok) {
@@ -500,14 +507,65 @@ function isValidRowChange(value: unknown): value is RowChange {
   if (item.remove !== undefined && item.remove !== true) return false;
   const units = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= MAX_MIN_UNITS;
   if (item.minUnits !== undefined && (!units(item.minUnits) || !units(item.expectedMinUnits))) return false;
+  if (item.serverId !== undefined && (!isValidId(item.serverId) || !optionalId(item.expectedServerId))) return false;
+  const percent = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_DISCOUNT_PERCENT;
+  if (item.discountPercent !== undefined && (!percent(item.discountPercent) || !percent(item.expectedDiscountPercent))) {
+    return false;
+  }
   return (
     item.priceCents !== undefined ||
     item.name !== undefined ||
     item.categoryId !== undefined ||
     item.hidden !== undefined ||
     item.minUnits !== undefined ||
+    item.serverId !== undefined ||
+    item.discountPercent !== undefined ||
     item.remove === true
   );
+}
+
+/**
+ * "Duplicar" do Editar preços (2026-11-30): cópias dos produtos marcados no
+ * MESMO servidor ("Nome (cópia)") ou em `serverId` (mesmo nome, categoria
+ * irmã do destino). Grava na hora, como o "Duplicar" de servidor da Central.
+ */
+export async function duplicateProductsAction(
+  gameId: string,
+  ids: string[],
+  serverId: string | null,
+): Promise<{ ok: true; created: number } | { ok: false; message: string }> {
+  const role = await getSessionRole();
+  if (!canAccess(role, "catalog")) {
+    return { ok: false, message: "Sua conta não tem permissão para alterar produtos." };
+  }
+  if (
+    !isValidId(gameId) ||
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.length > MAX_DUPLICATE_BATCH ||
+    !ids.every(isValidId) ||
+    new Set(ids).size !== ids.length ||
+    (serverId !== null && !isValidId(serverId))
+  ) {
+    return { ok: false, message: "Lista de produtos inválida." };
+  }
+  const response = await apiPost<{ created: number }>("/admin/products/duplicate", {
+    gameId,
+    ids,
+    ...(serverId ? { serverId } : {}),
+  });
+  if (!response.ok) {
+    return {
+      ok: false,
+      message:
+        (response.status === 400 || response.status === 404) && response.message
+          ? response.message
+          : "Não conseguimos duplicar agora. Tente novamente em instantes.",
+    };
+  }
+  revalidatePath("/admin/produtos", "layout");
+  revalidatePath("/admin/jogos", "layout");
+  return { ok: true, created: response.data?.created ?? ids.length };
 }
 
 /**

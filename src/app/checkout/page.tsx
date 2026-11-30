@@ -6,7 +6,7 @@ import { CheckoutClient } from "@/features/checkout/CheckoutClient";
 import { CheckoutShell } from "@/features/checkout/CheckoutShell";
 import { getPublicGifts } from "@/features/gifts/publicGifts";
 import { getLoyalty } from "@/features/loyalty/data";
-import { installmentLimitFrom, minInstallmentFrom } from "@/features/payment/types";
+import { installmentLimitFrom, minInstallmentFrom, minOrderFrom } from "@/features/payment/types";
 import { getContacts } from "@/features/site/contacts";
 import { getSavedCards } from "@/features/payment/data";
 import { getReferencesVideoHref } from "@/features/site/content";
@@ -81,6 +81,7 @@ export default async function CheckoutPage() {
         referencesHref={referencesHref}
         installmentLimit={installmentLimitFrom(layout.text("pagamento").extra("parcelas", ""))}
         minInstallmentCents={minInstallmentFrom(layout.text("pagamento").extra("parcela-minima", ""))}
+        minOrderCents={minOrderFrom(layout.text("pagamento").extra("compra-minima", ""))}
         savedCards={savedCards}
         gameNames={Object.fromEntries(games.map((game) => [game.slug, game.name]))}
         customerName={user.name}

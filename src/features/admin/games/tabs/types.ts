@@ -302,4 +302,6 @@ export type ScopedCategoryRow = {
   position: number;
   parentId?: string | null;
   children?: ScopedCategoryRow[] | null;
+  /** Oculta da loja pelo olho (2026-11-30). */
+  isHidden?: boolean;
 };

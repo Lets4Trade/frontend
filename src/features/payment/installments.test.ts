@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { installmentLimitFrom, maxInstallmentsFor, minInstallmentFrom } from "./types";
+import { installmentLimitFrom, maxInstallmentsFor, minInstallmentFrom, minOrderFrom } from "./types";
 
 // Espelho de `backend/src/app/payments/payment.rules.spec.ts` (2026-10-28):
 // a prévia do checkout tem que oferecer as mesmas parcelas que o backend aceita.
@@ -55,5 +55,16 @@ describe("parcela mínima de R$ 50 (2026-11-03)", () => {
     expect(maxInstallmentsFor(10_000)).toBe(2);
     expect(maxInstallmentsFor(14_999)).toBe(2);
     expect(maxInstallmentsFor(15_000)).toBe(3);
+  });
+});
+
+describe("compra mínima (2026-11-30)", () => {
+  it("espelha o backend: reais → centavos; vazio, inválido ou 0 = sem mínimo; teto R$ 10.000", () => {
+    expect(minOrderFrom("30")).toBe(3000);
+    expect(minOrderFrom("0")).toBe(0);
+    expect(minOrderFrom("")).toBe(0);
+    expect(minOrderFrom(null)).toBe(0);
+    expect(minOrderFrom("12,5")).toBe(0);
+    expect(minOrderFrom("999999")).toBe(1_000_000);
   });
 });

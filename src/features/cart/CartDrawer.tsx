@@ -40,7 +40,16 @@ function subscribeCookies(onChange: () => void) {
 /** Dica de sessão sem ida ao servidor — a mesma do chat (`ContactBubble`). */
 const hasSessionHint = () => /(?:^|;\s*)pt_authed_client=/.test(document.cookie);
 
-export function CartDrawer({ tiers, gifts }: { tiers: LoyaltyTierRule[]; gifts: PublicGift[] }) {
+export function CartDrawer({
+  tiers,
+  gifts,
+  minOrderCents = 0,
+}: {
+  tiers: LoyaltyTierRule[];
+  gifts: PublicGift[];
+  /** Compra mínima da loja (Configurações → Pagamento, 2026-11-30); 0 = sem. Só aviso. */
+  minOrderCents?: number;
+}) {
   const items = useCart((state) => state.items);
   const isOpen = useCart((state) => state.isOpen);
   const open = useCart((state) => state.open);
@@ -52,6 +61,9 @@ export function CartDrawer({ tiers, gifts }: { tiers: LoyaltyTierRule[]; gifts: 
   // checkout); a linha só aparece quando houver.
   const discount = 0;
   const total = subtotal - discount;
+  // Compra mínima (2026-11-30): o botão continua levando ao checkout (lá o
+  // aviso se repete e o PAGAR trava); aqui é para a pessoa já completar.
+  const missingForMinimum = minOrderCents > 0 && items.length > 0 ? Math.max(minOrderCents - subtotal, 0) : 0;
   const count = itemCount(items);
   // Brinde por jogo (2026-10-12): prévia sobre o valor cheio — as Lets Coins só
   // entram no checkout, e lá o cartão recalcula.
@@ -125,6 +137,16 @@ export function CartDrawer({ tiers, gifts }: { tiers: LoyaltyTierRule[]; gifts: 
                     <dd className="font-poppins text-[22px] leading-none font-semibold text-white">{formatCents(total)}</dd>
                   </div>
                 </dl>
+
+                {missingForMinimum > 0 ? (
+                  <p
+                    role="status"
+                    className="mt-[12px] rounded-[14px] border border-brand-orange/40 bg-brand-orange/10 px-[14px] py-[10px] text-center font-helvetica text-[13px] text-white"
+                  >
+                    Compra mínima de <strong className="font-bold">{formatCents(minOrderCents)}</strong>. Faltam{" "}
+                    {formatCents(missingForMinimum)}.
+                  </p>
+                ) : null}
 
                 {/* Sem sessão vai direto ao login com volta ao checkout
                     (2026-11-02): ninguém digita cartão antes de ter conta.

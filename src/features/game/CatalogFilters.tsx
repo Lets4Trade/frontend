@@ -3,6 +3,7 @@ import {
   SORT_OPTIONS,
   activeCategory,
   buildHref,
+  serverHref,
   categoryChoice,
   scopedCategories,
   type CatalogQuery,
@@ -55,7 +56,7 @@ export function ServerPicker({
           options={page.servers.items.map((server) => ({
             key: server.slug,
             label: server.label,
-            href: buildHref(page.slug, query, { server: server.slug }),
+            href: serverHref(page.slug, query, server),
             active: server.slug === query.server,
             platform: server.platform,
           }))}
@@ -68,7 +69,7 @@ export function ServerPicker({
           return (
             <Link
               key={server.slug}
-              href={buildHref(page.slug, query, { server: server.slug })}
+              href={serverHref(page.slug, query, server)}
               // Trocar filtro NÃO sobe a página (2026-11-17, pedido do
               // usuário): é a mesma tela, só a lista muda. Vale para servidor,
               // categoria/subcategoria e ordenação.

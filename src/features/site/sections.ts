@@ -731,6 +731,20 @@ export const SITE_PAGES: readonly SitePageDef[] = [
               label: `R$ ${reais},00`,
             })),
           },
+          {
+            // Compra mínima (2026-11-30, pedido do usuário). Quem obedece é o
+            // BACKEND (`minOrderFrom`, no `POST /orders`); carrinho e checkout
+            // só avisam. Vale sobre o subtotal dos itens, antes de cupom e coins.
+            name: "compra-minima",
+            label: "Compra mínima",
+            defaultValue: "0",
+            maxLength: 6,
+            hint: "Valor mínimo dos itens no carrinho (antes de cupom e Lets Coins). Abaixo disso o cliente não consegue finalizar.",
+            options: [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200, 250, 300, 500].map((reais) => ({
+              value: String(reais),
+              label: reais === 0 ? "Sem mínimo" : `R$ ${reais},00`,
+            })),
+          },
         ],
       },
       {

@@ -14,10 +14,19 @@ import type { BuilderCategory } from "./types";
 export type SavePageCategory = {
   id?: string;
   label: string;
-  children?: { id?: string; label: string }[];
+  /** Olho (2026-11-30): oculta da loja. */
+  isHidden?: boolean;
+  children?: { id?: string; label: string; isHidden?: boolean }[];
 };
 
-export type CleanCategory = { id?: string; label: string; children: { id?: string; label: string }[] };
+type CleanCategoryItem = { id?: string; label: string; isHidden?: boolean };
+export type CleanCategory = CleanCategoryItem & { children: CleanCategoryItem[] };
+
+/** Olho (2026-11-30): só booleano de verdade viaja; ausente = o backend não mexe. */
+function hiddenOf(raw: unknown): { isHidden?: boolean } {
+  const value = raw && typeof raw === "object" ? (raw as { isHidden?: unknown }).isHidden : undefined;
+  return typeof value === "boolean" ? { isHidden: value } : {};
+}
 
 /**
  * Linhas em branco são DESCARTADAS, não recusadas.
@@ -82,7 +91,10 @@ export function cleanCategories(
   const data: CleanCategory[] = [];
   for (const raw of items as SavePageCategory[]) {
     if (typeof raw?.label !== "string") continue;
-    const children = cleanList(Array.isArray(raw.children) ? raw.children : []);
+    const rawChildren = Array.isArray(raw.children) ? raw.children : [];
+    const children: CleanCategoryItem[] = rawChildren
+      .filter((child) => typeof child?.label === "string" && child.label.trim() !== "")
+      .map((child) => ({ id: cleanId(child.id), label: child.label.trim(), ...hiddenOf(child) }));
     const label = raw.label.trim();
     if (label === "") {
       if (children.length > 0) {
@@ -93,7 +105,7 @@ export function cleanCategories(
       }
       continue;
     }
-    data.push({ id: cleanId(raw.id), label, children });
+    data.push({ id: cleanId(raw.id), label, ...hiddenOf(raw), children });
   }
   return { ok: true, data };
 }
@@ -165,6 +177,11 @@ export function draftCategoriesToPayload(categories: BuilderCategory[]): SavePag
   return categories.map((category) => ({
     id: category.id,
     label: category.label,
-    children: category.children.map((child) => ({ id: child.id, label: child.label })),
+    isHidden: category.isHidden === true,
+    children: category.children.map((child) => ({
+      id: child.id,
+      label: child.label,
+      isHidden: child.isHidden === true,
+    })),
   }));
 }

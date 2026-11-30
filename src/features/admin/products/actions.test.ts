@@ -9,6 +9,7 @@ import {
   deleteProductAction,
   reactivateProductAction,
   saveProductOrderAction,
+  duplicateProductsAction,
   saveProductPricesAction,
   updateProductAction,
 } from "./actions";
@@ -575,5 +576,84 @@ describe("saveProductPricesAction", () => {
     const result = await saveProductPricesAction("g1", items);
     expect(result).toMatchObject({ ok: false });
     expect(JSON.stringify(result)).not.toContain("stack");
+  });
+});
+
+describe("troca de servidor e duplicar (2026-11-30)", () => {
+  it("servidor vai com o lido como trava", async () => {
+    put.mockResolvedValue(apiOk({ saved: 1 }));
+    await saveProductPricesAction("g1", [
+      { id: "a", expectedPriceCents: 390, serverId: "s2", expectedServerId: "s1", categoryId: "c2", expectedCategoryId: "c1" },
+    ]);
+    expect(put).toHaveBeenCalledWith("/admin/products/prices", {
+      gameId: "g1",
+      items: [
+        { id: "a", expectedPriceCents: 390, categoryId: "c2", expectedCategoryId: "c1", serverId: "s2", expectedServerId: "s1" },
+      ],
+    });
+  });
+
+  it("servidor com barra é recusado sem API", async () => {
+    expect(
+      await saveProductPricesAction("g1", [{ id: "a", expectedPriceCents: 1, serverId: "../x", expectedServerId: null }]),
+    ).toMatchObject({ ok: false });
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("duplicar manda ids e o destino, e revalida", async () => {
+    postJson.mockResolvedValue(apiOk({ created: 2 }));
+    expect(await duplicateProductsAction("g1", ["a", "b"], "s2")).toEqual({ ok: true, created: 2 });
+    expect(postJson).toHaveBeenCalledWith("/admin/products/duplicate", { gameId: "g1", ids: ["a", "b"], serverId: "s2" });
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/jogos", "layout");
+  });
+
+  it("duplicar no mesmo servidor não manda serverId", async () => {
+    postJson.mockResolvedValue(apiOk({ created: 1 }));
+    await duplicateProductsAction("g1", ["a"], null);
+    expect(postJson).toHaveBeenCalledWith("/admin/products/duplicate", { gameId: "g1", ids: ["a"] });
+  });
+
+  it.each([
+    ["vazia", []],
+    ["repetida", ["a", "a"]],
+    ["acima de 200", Array.from({ length: 201 }, (_, i) => `p${i}`)],
+    ["id com barra", ["../x"]],
+  ])("lista %s → recusa sem API", async (_l, ids) => {
+    expect(await duplicateProductsAction("g1", ids, null)).toEqual({ ok: false, message: "Lista de produtos inválida." });
+    expect(postJson).not.toHaveBeenCalled();
+  });
+
+  it("sessão sem catálogo não chama a API", async () => {
+    role.mockResolvedValue("SUPPORT");
+    expect(await duplicateProductsAction("g1", ["a"], null)).toMatchObject({ ok: false });
+    expect(postJson).not.toHaveBeenCalled();
+  });
+
+  it("400 do backend mostra a mensagem dele", async () => {
+    postJson.mockResolvedValue(apiFail(400, "A aba destes produtos não aparece no servidor escolhido."));
+    expect(await duplicateProductsAction("g1", ["a"], "s2")).toEqual({
+      ok: false,
+      message: "A aba destes produtos não aparece no servidor escolhido.",
+    });
+  });
+});
+
+describe("desconto no Editar preços (2026-11-30)", () => {
+  it("vai com o lido como trava", async () => {
+    put.mockResolvedValue(apiOk({ saved: 1 }));
+    await saveProductPricesAction("g1", [{ id: "a", expectedPriceCents: 390, discountPercent: 10, expectedDiscountPercent: 0 }]);
+    expect(put).toHaveBeenCalledWith("/admin/products/prices", {
+      gameId: "g1",
+      items: [{ id: "a", expectedPriceCents: 390, discountPercent: 10, expectedDiscountPercent: 0 }],
+    });
+  });
+
+  it.each([
+    ["sem o lido", { id: "a", expectedPriceCents: 1, discountPercent: 10 }],
+    ["acima de 90", { id: "a", expectedPriceCents: 1, discountPercent: 91, expectedDiscountPercent: 0 }],
+    ["fração", { id: "a", expectedPriceCents: 1, discountPercent: 2.5, expectedDiscountPercent: 0 }],
+  ])("desconto inválido (%s) → recusa sem API", async (_l, item) => {
+    expect(await saveProductPricesAction("g1", [item] as Parameters<typeof saveProductPricesAction>[1])).toMatchObject({ ok: false });
+    expect(put).not.toHaveBeenCalled();
   });
 });

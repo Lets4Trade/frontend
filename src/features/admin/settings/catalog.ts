@@ -45,12 +45,25 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     keywords: ["cupom", "saida", "sair", "exit", "popup", "aviso", "desconto", "visitante", "promocao", "oferta"],
   },
   {
-    // Parcelas do cartão de crédito (2026-10-28).
+    // Parcelas do cartão de crédito (2026-10-28) e compra mínima (2026-11-30).
     id: "pagamento",
     title: "Pagamento",
-    description: "Em quantas vezes o cliente pode parcelar no cartão de crédito.",
+    description: "Parcelas no cartão de crédito e o valor mínimo de compra.",
     sections: ["pagamento"],
-    keywords: ["pagamento", "parcela", "parcelas", "parcelamento", "cartao", "credito", "checkout", "vezes", "juros"],
+    keywords: [
+      "pagamento",
+      "parcela",
+      "parcelas",
+      "parcelamento",
+      "cartao",
+      "credito",
+      "checkout",
+      "vezes",
+      "juros",
+      "compra minima",
+      "minimo",
+      "pedido minimo",
+    ],
   },
   {
     id: "marca",
@@ -96,8 +109,9 @@ export const SECTION_INFO: Readonly<Record<string, { title: string; description:
       "Quem chega ao site sem conta e vai sair (mouse indo para fechar a aba, ou rolando rápido para cima no celular) vê este aviso com o cupom. Uma vez a cada N dias por pessoa.",
   },
   pagamento: {
-    title: "Parcelamento no cartão",
-    description: "Vale para o próximo pagamento, sem precisar publicar nada. O PIX não muda.",
+    title: "Parcelamento e compra mínima",
+    description:
+      "Vale para o próximo pagamento, sem precisar publicar nada. O parcelamento é só do cartão; a compra mínima vale para todas as formas de pagamento.",
   },
   horario: {
     title: "Horário de atendimento",

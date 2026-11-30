@@ -8,6 +8,7 @@ import { getMenuGames } from "@/features/game/menuGames";
 import { getLoyaltyTiers } from "@/features/loyalty/publicTiers";
 import { getPublicGifts } from "@/features/gifts/publicGifts";
 import { getLayoutContent } from "@/features/site/layoutContent";
+import { minOrderFrom } from "@/features/payment/types";
 import { scheduleLines } from "@/features/support/hours";
 import { getSupportPresence } from "@/features/support/presence";
 import { cn } from "@/lib/cn";
@@ -235,7 +236,11 @@ export async function SiteHeader({ user }: { user?: SessionUser } = {}) {
 
             {/* O botão e a gaveta do carrinho vivem juntos em `CartButton`, que é
               client component — o cabeçalho continua no servidor. */}
-            <CartButton tiers={tiers} gifts={gifts} />
+            <CartButton
+              tiers={tiers}
+              gifts={gifts}
+              minOrderCents={minOrderFrom(layout.text("pagamento").extra("compra-minima", ""))}
+            />
 
             {/* Estado logado: avatar + seta, que abre o menu da conta. Os vãos
               do design são 25px (carrinho→avatar) e 15px (avatar→seta). */}

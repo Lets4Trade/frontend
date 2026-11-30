@@ -115,11 +115,13 @@ export function ScopedCategoriesEditor({
 }
 
 function toDraft(rows: ScopedCategoryRow[]): BuilderCategory[] {
-  const toItem = (row: { id: string; label: string; slug: string }): BuilderListItem => ({
+  const toItem = (row: { id: string; label: string; slug: string; isHidden?: boolean }): BuilderListItem => ({
     id: row.id,
     label: row.label,
     slug: row.slug,
     key: row.id,
+    // Olho da categoria (2026-11-30).
+    isHidden: row.isHidden === true,
   });
   return toCategoryTree(rows).map((row) => ({ ...toItem(row), children: row.children.map(toItem) }));
 }
