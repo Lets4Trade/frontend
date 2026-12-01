@@ -953,8 +953,9 @@ export function CheckoutClient({
  * enquanto a Braspag não libera o crédito na conta de produção (vendas voltam
  * status 0, código 002). Aparece, mas não dá para escolher. Religar = `true`.
  * O backend continua aceitando crédito: isto é só a vitrine.
+ * Religado em 2026-12-01 a pedido do usuário.
  */
-const CREDIT_CARD_ENABLED = false;
+const CREDIT_CARD_ENABLED = true;
 
 function MethodRadio({
   label,
