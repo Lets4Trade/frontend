@@ -120,10 +120,15 @@ export function ForgotPasswordForm() {
 
       <hr className="mt-[25px] border-0 border-t border-brand-hairline" />
 
-      {info && step.name === "code" ? (
-        <p role="status" className="mt-[25px] font-helvetica text-[14px] leading-[20px] text-brand-fg-subtle">
-          {info}
-        </p>
+      {step.name === "code" ? (
+        <div role="status" className="mt-[25px] font-helvetica text-[14px] leading-[20px] text-brand-fg-subtle">
+          {/* E-mail fora do rótulo e com quebra em qualquer ponto (2026-12-01):
+              endereço longo, sem espaço, estourava o cartão. */}
+          <p>
+            E-mail: <strong className="break-all text-white">{step.email}</strong>
+          </p>
+          {info ? <p className="mt-[8px]">{info}</p> : null}
+        </div>
       ) : null}
 
       {step.name === "email" ? (
@@ -155,7 +160,7 @@ export function ForgotPasswordForm() {
             <TextField
               key="code"
               name="code"
-              label={`Código enviado para ${step.email}`}
+              label="Código de 6 números"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"

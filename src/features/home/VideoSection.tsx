@@ -42,7 +42,7 @@ export function videoTexts(extra: (name: string, fallback: string) => string) {
 }
 
 /** A miniatura padrão do vídeo, quando o admin não subiu outra. */
-const VIDEO_THUMB = "/images/video-thumb.png";
+const VIDEO_THUMB = "/images/video-thumb.webp";
 
 /** A foto padrão da assinatura, quando o admin não subiu outra. */
 const CEO_AVATAR = "/images/home/eddmax.png";

@@ -29,27 +29,27 @@ export const TIER_ART: Record<
   { icon: string; iconSize: number; glow: boolean }
 > = {
   BRONZE: {
-    icon: "/images/tiers/bronze.png",
+    icon: "/images/tiers/bronze.webp",
     iconSize: 62,
     glow: false,
   },
   PRATA: {
-    icon: "/images/tiers/prata.png",
+    icon: "/images/tiers/prata.webp",
     iconSize: 75,
     glow: false,
   },
   OURO: {
-    icon: "/images/tiers/ouro.png",
+    icon: "/images/tiers/ouro.webp",
     iconSize: 70,
     glow: true,
   },
   DIAMANTE: {
-    icon: "/images/tiers/diamante.png",
+    icon: "/images/tiers/diamante.webp",
     iconSize: 68,
     glow: true,
   },
   ADAMANTIUM: {
-    icon: "/images/tiers/adamantium.png",
+    icon: "/images/tiers/adamantium.webp",
     iconSize: 77,
     glow: true,
   },

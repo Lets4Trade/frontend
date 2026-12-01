@@ -16,9 +16,9 @@ export const GENDER_OPTIONS: ReadonlyArray<{ value: Gender; label: string }> = [
 ];
 
 const DEFAULT_AVATARS: Record<Gender, string> = {
-  MALE: "/images/avatar-male.png",
-  FEMALE: "/images/avatar-female.png",
-  UNDISCLOSED: "/images/avatar-unknown.png",
+  MALE: "/images/avatar-male.webp",
+  FEMALE: "/images/avatar-female.webp",
+  UNDISCLOSED: "/images/avatar-unknown.webp",
 };
 
 export function parseGender(raw: unknown): Gender | null {

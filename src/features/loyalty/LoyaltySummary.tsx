@@ -67,7 +67,7 @@ export function LoyaltySummary({
 
         {/* Emblema decorativo maior, no canto direito do cabeçalho. */}
         <Image
-          src="/images/tiers/resumo-decor.png"
+          src="/images/tiers/resumo-decor.webp"
           alt=""
           width={82}
           height={73}

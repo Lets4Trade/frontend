@@ -272,7 +272,20 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
-    // Otimização ON: o next/image serve variantes redimensionadas por `sizes` via
+    // OTIMIZADOR DESLIGADO (2026-12-01): a cota de "Image Optimization" da
+    // Vercel acabou e toda imagem fora do cache voltava 402
+    // (OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED) — site com imagens quebradas.
+    // Agora o navegador baixa o arquivo direto: sem cota, sem custo.
+    //   - Uploads do painel já saem do backend em WebP q82, até 1600px
+    //     (`image-storage.service.ts`), então servir direto é leve.
+    //   - Os PNGs pesados do `public/images` ganharam versões .webp no tamanho
+    //     de tela ×4 (tiers 256px, avatares 384px, mascote 768px, vídeo 1920px),
+    //     sem perda; os PNGs originais ficam no repositório.
+    // Efeito colateral: com `unoptimized`, `remotePatterns`, `qualities` e as
+    // larguras abaixo deixam de valer (ficam para religar no futuro).
+    // Imagem NOVA grande no `public/` deve entrar já no tamanho de tela.
+    unoptimized: true,
+    // (Histórico) Otimização ON: o next/image serve variantes redimensionadas por `sizes` via
     // /_next/image (mesma origem — o Cloudflare à frente cacheia o resultado na
     // borda). Ganho maior no CHECKOUT: thumbs de 100px deixam de baixar o upload
     // inteiro. PRÉ-REQUISITO: o `sharp` DEVE existir no container — garantido no

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 // Import ESTÁTICO do mascote: a URL leva hash do conteúdo, então trocar a arte
 // invalida o cache sozinho.
-import mascote from "../../../public/images/venda-mascote.png";
+import mascote from "../../../public/images/venda-mascote.webp";
 import { Button } from "@/components/ui/Button";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextAreaField } from "@/components/ui/TextAreaField";

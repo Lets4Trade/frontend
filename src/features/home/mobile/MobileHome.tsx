@@ -173,7 +173,7 @@ export function MobileVideo({ section }: { section: SectionView }) {
   return (
     <section aria-labelledby="video-title-mobile">
       <VideoPlayer
-        image={section.imageUrl ?? "/images/video-thumb.png"}
+        image={section.imageUrl ?? "/images/video-thumb.webp"}
         videoId={videoId}
         videoFile={section.videoUrl}
         compact
