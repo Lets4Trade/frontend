@@ -49,6 +49,8 @@ export type StaffMessage = {
   authorAvatarUrl?: string | null;
   source: "SITE" | "DISCORD" | string;
   body: string;
+  /** Tem imagem (2026-12-01) — ver `staffChatImageUrl`. */
+  image?: boolean;
   createdAt: string;
 };
 

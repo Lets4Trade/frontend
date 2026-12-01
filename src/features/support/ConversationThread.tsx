@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { chatImageUrl } from "./api";
+import { AttachImageButton, MessageImage, PendingImage, useChatImageDraft } from "./ChatImage";
 import { StaffAvatar } from "./StaffAvatar";
 import { startsStaffRun, type ChatMessage, type ConversationSummary } from "./types";
 import { useConversation } from "./useConversation";
@@ -27,10 +29,12 @@ export function ConversationThread({
   /** Avisa o popup que houve mensagem nova (para a lista ficar em dia). */
   onActivity?: () => void;
 }) {
-  const { messages, loading, error, status, send, close, closed } = useConversation(conversation.id, {
+  const { messages, loading, error, status, send, sendImage, close, closed } = useConversation(conversation.id, {
     initialStatus: conversation.status,
   });
   const [draft, setDraft] = useState("");
+  // Imagem anexada ou colada (Ctrl+V), 2026-12-01 — ver `ChatImage.tsx`.
+  const image = useChatImageDraft();
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -48,12 +52,13 @@ export function ConversationThread({
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !image.file) || sending) return;
     setSending(true);
-    const ok = await send(text);
+    const ok = image.file ? await sendImage(image.file, text) : await send(text);
     setSending(false);
     if (ok) {
       setDraft("");
+      image.clear();
       onActivity?.();
       inputRef.current?.focus();
     }
@@ -118,7 +123,11 @@ export function ConversationThread({
                     {message.day}
                   </p>
                 ) : null}
-                <ThreadBubble message={message} showAuthor={startsStaffRun(message, messages[index - 1])} />
+                <ThreadBubble
+                  message={message}
+                  showAuthor={startsStaffRun(message, messages[index - 1])}
+                  imageSrc={message.image ? chatImageUrl(conversation.id, message.id) : null}
+                />
               </div>
             );
           })
@@ -126,22 +135,27 @@ export function ConversationThread({
       </div>
 
       <form onSubmit={handleSend} className="border-t border-brand-hairline px-[16px] py-[12px]">
-        <div className="flex items-center gap-[10px]">
+        <div className={image.previewUrl || image.error ? "mb-[10px]" : ""}>
+          <PendingImage url={image.previewUrl} error={image.error} onRemove={image.clear} />
+        </div>
+        <div className="flex items-center gap-[8px]">
+          <AttachImageButton onPick={image.pick} disabled={sending} className="size-[34px]" />
           <input
             ref={inputRef}
             type="text"
             value={draft}
             onChange={(event) => setDraft(event.currentTarget.value)}
+            onPaste={image.onPaste}
             maxLength={2000}
             disabled={sending}
             aria-label="Escrever mensagem"
-            placeholder="Escrever mensagem"
+            placeholder={image.file ? "Legenda (opcional)" : "Escrever mensagem"}
             className="h-[42px] min-w-0 flex-1 rounded-full border border-brand-border bg-[image:var(--brand-surface-fill)] px-[18px] font-poppins text-[14px] text-white outline-none placeholder:text-white/50 focus-visible:border-brand-orange disabled:opacity-60"
           />
           <button
             type="submit"
             aria-label="Enviar mensagem"
-            disabled={sending || draft.trim() === ""}
+            disabled={sending || (draft.trim() === "" && !image.file)}
             className="size-[42px] shrink-0 rounded-full transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Image src="/icons/order/send-button.svg" alt="" width={42} height={42} aria-hidden className="size-[42px]" />
@@ -159,7 +173,15 @@ export function ConversationThread({
   );
 }
 
-function ThreadBubble({ message, showAuthor }: { message: ChatMessage; showAuthor: boolean }) {
+function ThreadBubble({
+  message,
+  showAuthor,
+  imageSrc,
+}: {
+  message: ChatMessage;
+  showAuthor: boolean;
+  imageSrc: string | null;
+}) {
   if (message.from === "sistema") {
     return (
       <p className="my-[8px] text-center font-helvetica text-[12px] leading-[16px] text-brand-fg-subtle">
@@ -192,9 +214,14 @@ function ThreadBubble({ message, showAuthor }: { message: ChatMessage; showAutho
             {message.authorName || "Suporte"}
           </p>
         ) : null}
-        <p className="font-poppins text-[14px] leading-[20px] break-words whitespace-pre-wrap text-white">
-          {message.body}
-        </p>
+        {imageSrc ? <MessageImage src={imageSrc} /> : null}
+        {message.body ? (
+          <p
+            className={`font-poppins text-[14px] leading-[20px] break-words whitespace-pre-wrap text-white ${imageSrc ? "mt-[6px]" : ""}`}
+          >
+            {message.body}
+          </p>
+        ) : null}
         <p className="mt-[2px] text-right font-helvetica text-[10px] text-white/50">{message.at}</p>
       </div>
     </div>

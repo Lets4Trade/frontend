@@ -29,7 +29,7 @@ import {
  *
  * Ouve `equipe:venda` no socket do atendimento (o mesmo, compartilhado, que a
  * tela de chats usa — sala só de ADMIN). A cada venda:
- *   - card no canto com valor, cliente, itens e "Ver pedido" (some em 20 s);
+ *   - card no canto com valor, cliente, itens e "Ver pedido" — fica até fechar (2026-12-01; antes sumia em 20 s);
  *   - som curto (Web Audio, sem arquivo);
  *   - contador em "Vendas e pedidos" (`AdminNav`, pelo `getUnseen`), que zera ao abrir a lista;
  *   - notificação do navegador se a aba estiver em segundo plano e a pessoa
@@ -39,7 +39,6 @@ import {
  * Só com o painel aberto — fora dele, quem avisa é o Discord.
  */
 
-const AUTO_DISMISS_MS = 20_000;
 
 export function SaleAlerts({ canOpenUsers = false }: { canOpenUsers?: boolean } = {}) {
   const router = useRouter();
@@ -64,7 +63,6 @@ export function SaleAlerts({ canOpenUsers = false }: { canOpenUsers?: boolean } 
       notifyBrowser(sale);
       // Na lista de pedidos, a venda aparece sem precisar recarregar.
       if (onOrdersRef.current) router.refresh();
-      window.setTimeout(() => dismissSale(sale.paymentId), AUTO_DISMISS_MS);
     };
     socket.on("equipe:venda", onSale);
     return () => {

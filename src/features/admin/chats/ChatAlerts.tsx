@@ -26,7 +26,8 @@ import type { StaffConversation, StaffMessage } from "./types";
  *   - botão de chat no cabeçalho com o NÚMERO de conversas esperando a equipe
  *     (a mesma contagem do backend do ponto do menu, `chatUnreadCounter`);
  *   - card no canto + som a cada mensagem do cliente numa conversa que a pessoa
- *     NÃO está olhando, com "Abrir conversa" (some em 15 s);
+ *     NÃO está olhando, com "Abrir conversa" — fica até a pessoa fechar
+ *     (2026-12-01, pedido do usuário: antes sumia em 15 s);
  *   - notificação do navegador com a aba em segundo plano, se o sino estiver
  *     ligado (o mesmo sino das vendas);
  *   - "(N)" no título da aba.
@@ -34,7 +35,6 @@ import type { StaffConversation, StaffMessage } from "./types";
  * Som no máximo a cada 4 s: uma rajada de mensagens não vira sirene.
  */
 
-const AUTO_DISMISS_MS = 15_000;
 const CHIME_GAP_MS = 4_000;
 const MAX_CARDS = 3;
 
@@ -51,20 +51,15 @@ export function ChatAlerts({ count }: { count: number }) {
   const audio = useAudioUnlock();
   const [cards, setCards] = useState<ChatCard[]>([]);
   const lastChime = useRef(0);
-  const timers = useRef(new Map<string, number>());
 
   const dismiss = (conversationId: string) => {
     setCards((current) =>
       current.filter((card) => card.conversationId !== conversationId),
     );
-    const timer = timers.current.get(conversationId);
-    if (timer) window.clearTimeout(timer);
-    timers.current.delete(conversationId);
   };
 
   useEffect(() => {
     if (!socket) return;
-    const pending = timers.current;
     const onMessage = (payload: {
       conversation?: StaffConversation;
       message?: StaffMessage;
@@ -82,7 +77,8 @@ export function ChatAlerts({ count }: { count: number }) {
         subject: conversation.orderReference
           ? `Pedido ${conversation.orderReference}`
           : conversation.subject,
-        preview: previewOf(message?.body ?? ""),
+        // Só imagem (2026-12-01): o card diz o que chegou.
+        preview: previewOf(message?.body || (message?.image ? "📷 Imagem" : "")),
       };
       setCards((current) =>
         [
@@ -92,20 +88,6 @@ export function ChatAlerts({ count }: { count: number }) {
           ),
         ].slice(0, MAX_CARDS),
       );
-      const old = pending.get(card.conversationId);
-      if (old) window.clearTimeout(old);
-      pending.set(
-        card.conversationId,
-        window.setTimeout(() => {
-          setCards((current) =>
-            current.filter(
-              (item) => item.conversationId !== card.conversationId,
-            ),
-          );
-          pending.delete(card.conversationId);
-        }, AUTO_DISMISS_MS),
-      );
-
       const now = Date.now();
       if (now - lastChime.current >= CHIME_GAP_MS) {
         lastChime.current = now;
@@ -116,8 +98,6 @@ export function ChatAlerts({ count }: { count: number }) {
     socket.on("equipe:mensagem", onMessage);
     return () => {
       socket.off("equipe:mensagem", onMessage);
-      pending.forEach((timer) => window.clearTimeout(timer));
-      pending.clear();
     };
   }, [socket, audio]);
 

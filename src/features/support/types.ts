@@ -36,6 +36,8 @@ export type ApiChatMessage = {
   /** Só em resposta da equipe: caminho `/uploads/avatars/...`. */
   authorAvatarUrl?: string | null;
   body: string;
+  /** Tem imagem (2026-12-01). O arquivo sai pela rota com login, pelo id. */
+  image?: boolean;
   createdAt: string;
 };
 
@@ -49,6 +51,8 @@ export type ChatMessage = {
   /** Caminho da foto, já conferido; resolver com `backendAsset`. Sem foto, a inicial. */
   authorAvatarUrl?: string;
   body: string;
+  /** Tem imagem (2026-12-01) — ver `chatImageUrl` / `staffChatImageUrl`. */
+  image: boolean;
   createdAt: string;
   /** Já formatada ("16 Abril") — rótulo de dia. */
   day: string;
@@ -94,6 +98,7 @@ export function toChatMessage(api: ApiChatMessage): ChatMessage {
     ...(name ? { authorName: name } : {}),
     ...(avatar ? { authorAvatarUrl: avatar } : {}),
     body: api.body,
+    image: api.image === true,
     createdAt: api.createdAt,
     day: valid ? capitalize(dayFormatter.format(date)) : "",
     at: valid ? timeFormatter.format(date) : "",

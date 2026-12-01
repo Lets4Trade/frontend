@@ -1,12 +1,14 @@
 "use client";
 
 import * as Popover from "@radix-ui/react-popover";
+import { Copy } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatPrice } from "@/features/game/content";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
-import { deleteProductAction } from "./actions";
+import { deleteProductAction, duplicateProductsAction } from "./actions";
 import { productImage, type AdminProduct } from "./catalog";
 import { editProductHref } from "./links";
 
@@ -20,7 +22,18 @@ import { editProductHref } from "./links";
  * duas ações. Abaixo de `md` jogo/aba/servidor vão para baixo do nome —
  * nenhuma coluna rola na horizontal.
  */
-export function ProductTable({ products, returnTo }: { products: AdminProduct[]; returnTo?: string | null }) {
+/** Servidores de cada jogo, para o destino do "Duplicar" (2026-12-01). */
+export type ServersByGame = Record<string, { id: string; label: string }[]>;
+
+export function ProductTable({
+  products,
+  returnTo,
+  serversByGame = {},
+}: {
+  products: AdminProduct[];
+  returnTo?: string | null;
+  serversByGame?: ServersByGame;
+}) {
   return (
     <div className="overflow-hidden rounded-[18px] border border-brand-border bg-[image:var(--brand-surface-fill)]">
       <table className="w-full table-fixed border-collapse text-left">
@@ -41,14 +54,14 @@ export function ProductTable({ products, returnTo }: { products: AdminProduct[];
             <th scope="col" className="w-[110px] px-[12px] py-[12px] text-right">
               Preço
             </th>
-            <th scope="col" className="w-[110px] py-[12px] pr-[18px] pl-[12px] text-right">
+            <th scope="col" className="w-[150px] py-[12px] pr-[18px] pl-[12px] text-right">
               <span className="sr-only">Ações</span>
             </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-white/5">
           {products.map((product) => (
-            <Row key={product.id} product={product} returnTo={returnTo} />
+            <Row key={product.id} product={product} returnTo={returnTo} servers={serversByGame[product.game.id] ?? []} />
           ))}
         </tbody>
       </table>
@@ -56,7 +69,15 @@ export function ProductTable({ products, returnTo }: { products: AdminProduct[];
   );
 }
 
-function Row({ product, returnTo }: { product: AdminProduct; returnTo?: string | null }) {
+function Row({
+  product,
+  returnTo,
+  servers,
+}: {
+  product: AdminProduct;
+  returnTo?: string | null;
+  servers: { id: string; label: string }[];
+}) {
   const image = productImage(product.imageUrl);
   const where = [product.game.name, product.tabLabel, product.server?.label].filter(Boolean).join(" · ");
 
@@ -111,10 +132,122 @@ function Row({ product, returnTo }: { product: AdminProduct; returnTo?: string |
           >
             <Image unoptimized src="/icons/admin/pen.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
           </Link>
+          <DuplicateButton product={product} servers={servers} />
           <DeleteButton id={product.id} name={product.name} />
         </div>
       </td>
     </tr>
+  );
+}
+
+/**
+ * Duplicar (2026-12-01, pedido do usuário: o mesmo "Duplicar" do Editar preços
+ * em cada produto da lista). Mesma ação e mesmas regras: no MESMO servidor a
+ * cópia ganha "(cópia)" no nome; em OUTRO servidor do jogo leva o mesmo nome e
+ * a categoria irmã do destino. Grava na hora.
+ */
+function DuplicateButton({ product, servers }: { product: AdminProduct; servers: { id: string; label: string }[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState("");
+  const [isDuplicating, startDuplicate] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const others = servers.filter((server) => server.id !== product.serverId);
+
+  function confirmDuplicate() {
+    startDuplicate(async () => {
+      const result = await runAction(
+        () => duplicateProductsAction(product.game.id, [product.id], target || null),
+        { ok: false as const, message: ACTION_FAILED_MESSAGE },
+      );
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      setError(null);
+      setTarget("");
+      setOpen(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setError(null);
+      }}
+    >
+      <Popover.Trigger
+        aria-label={`Duplicar ${product.name}`}
+        title="Duplicar"
+        className="flex size-[36px] items-center justify-center rounded-[10px] border border-white/10 text-white transition-colors hover:bg-white/5"
+      >
+        <Copy aria-hidden className="size-[16px]" />
+      </Popover.Trigger>
+
+      <Popover.Portal>
+        <Popover.Content
+          side="left"
+          sideOffset={8}
+          className="brand-select-panel z-50 w-[280px] rounded-[20px] border border-brand-border bg-brand-surface p-[16px] shadow-[0_16px_40px_rgba(0,0,0,0.5)]"
+        >
+          <p className="font-helvetica text-[14px] leading-[20px] text-white">
+            Duplicar <span className="font-bold">{product.name}</span>?
+          </p>
+
+          {others.length > 0 ? (
+            <label className="mt-[12px] block font-helvetica text-[12px] text-brand-fg-subtle">
+              Onde
+              <select
+                value={target}
+                onChange={(event) => setTarget(event.target.value)}
+                className="mt-[4px] h-[36px] w-full rounded-[10px] border border-white/10 bg-brand-surface px-[10px] font-helvetica text-[13px] text-white"
+              >
+                <option value="">Mesmo servidor</option>
+                {others.map((server) => (
+                  <option key={server.id} value={server.id}>
+                    {server.label}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-[4px] block">
+                {target ? "Mesmo nome, na categoria igual do servidor escolhido." : "A cópia ganha “(cópia)” no nome."}
+              </span>
+            </label>
+          ) : (
+            <p className="mt-[4px] font-helvetica text-[12px] text-brand-fg-subtle">
+              A cópia fica no mesmo lugar, com “(cópia)” no nome.
+            </p>
+          )}
+
+          {error ? (
+            <p role="alert" className="mt-2 font-helvetica text-[13px] text-red-9">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="mt-[14px] flex gap-[10px]">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="h-[36px] flex-1 rounded-full border border-white/10 bg-[image:var(--brand-surface-fill)] font-poppins text-[13px] font-bold text-white transition-opacity hover:opacity-90"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={confirmDuplicate}
+              disabled={isDuplicating}
+              className="h-[36px] flex-1 rounded-full border border-white/15 bg-brand-orange font-poppins text-[13px] font-bold text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isDuplicating ? "Duplicando…" : "Duplicar"}
+            </button>
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

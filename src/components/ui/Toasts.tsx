@@ -1,6 +1,7 @@
 "use client";
 
-import { Toaster, toast } from "react-hot-toast";
+import { X } from "lucide-react";
+import { ToastBar, Toaster, toast } from "react-hot-toast";
 
 /**
  * Os avisos efêmeros do painel.
@@ -32,11 +33,10 @@ export function AdminToaster() {
   return (
     <Toaster
       position="bottom-right"
-      // 4s para erro e 3s para sucesso: erro costuma pedir uma segunda leitura,
-      // e sucesso é confirmação de algo que a pessoa acabou de fazer.
+      // Ficam até a pessoa FECHAR (2026-12-01, pedido do usuário: "duram muito
+      // pouco, têm que ficar até clicar para fechar"). Antes: 3 s / 4 s.
       toastOptions={{
-        duration: 3000,
-        error: { duration: 4000 },
+        duration: Infinity,
         // A moldura é a MESMA das superfícies flutuantes do site (menu da conta,
         // select): raio 20, `brand-surface`, borda e sombra. Duas aparências
         // diferentes para a mesma ideia é o começo de um tema inconsistente.
@@ -53,7 +53,26 @@ export function AdminToaster() {
         },
         success: { iconTheme: { primary: "var(--brand-rating)", secondary: "#000" } },
       }}
-    />
+    >
+      {(item) => (
+        <ToastBar toast={item}>
+          {({ icon, message }) => (
+            <>
+              {icon}
+              {message}
+              <button
+                type="button"
+                onClick={() => toast.dismiss(item.id)}
+                aria-label="Fechar aviso"
+                className="ml-[4px] flex size-[26px] shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X aria-hidden className="size-[15px]" />
+              </button>
+            </>
+          )}
+        </ToastBar>
+      )}
+    </Toaster>
   );
 }
 

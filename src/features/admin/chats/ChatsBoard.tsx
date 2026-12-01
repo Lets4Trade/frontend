@@ -12,7 +12,8 @@ import { useSupportSocket } from "@/features/support/socket";
 import { StaffAvatar } from "@/features/support/StaffAvatar";
 import { listTime } from "@/features/support/types";
 import { cn } from "@/lib/cn";
-import { replyAsStaff, updateConversation } from "./api";
+import { AttachImageButton, MessageImage, PendingImage, useChatImageDraft } from "@/features/support/ChatImage";
+import { replyAsStaff, sendStaffImage, staffChatImageUrl, updateConversation } from "./api";
 import { ChatOrderSummary, type ChatOrderControls } from "./ChatOrderSummary";
 import { refreshChatUnread } from "./chatUnread";
 import { CustomerNotesPanel } from "./CustomerNotesPanel";
@@ -270,6 +271,8 @@ function ConversationPane({
   const router = useRouter();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // Imagem anexada ou colada com Ctrl+V (2026-12-01).
+  const image = useChatImageDraft();
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -280,12 +283,15 @@ function ConversationPane({
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || busy) return;
+    if ((!text && !image.file) || busy) return;
     setBusy(true);
     try {
-      const result = await replyAsStaff(conversation.id, text);
+      const result = image.file
+        ? await sendStaffImage(conversation.id, image.file, text)
+        : await replyAsStaff(conversation.id, text);
       onSent(result.conversation, result.message);
       setDraft("");
+      image.clear();
     } catch (error) {
       toastError(error instanceof Error ? error.message : "Resposta não enviada.");
     } finally {
@@ -421,14 +427,26 @@ function ConversationPane({
 
           <div ref={listRef} className="scrollbar-orange min-h-0 flex-1 overflow-y-auto px-[16px] py-[16px] lg:px-[30px] lg:py-[20px]" aria-live="polite">
             {messages.map((message) => (
-              <StaffBubble key={message.id} message={message} />
+              <StaffBubble
+                key={message.id}
+                message={message}
+                imageSrc={message.image ? staffChatImageUrl(conversation.id, message.id) : null}
+              />
             ))}
           </div>
 
-          <form onSubmit={handleSend} className="flex items-end gap-[10px] border-t border-brand-hairline px-[12px] py-[12px] lg:gap-[12px] lg:px-[30px] lg:py-[18px]">
+          <form onSubmit={handleSend} className="border-t border-brand-hairline px-[12px] py-[12px] lg:px-[30px] lg:py-[18px]">
+            {image.previewUrl || image.error ? (
+              <div className="mb-[10px]">
+                <PendingImage url={image.previewUrl} error={image.error} onRemove={image.clear} />
+              </div>
+            ) : null}
+            <div className="flex items-end gap-[10px] lg:gap-[12px]">
+            <AttachImageButton onPick={image.pick} disabled={busy} className="size-[50px] border border-brand-border" />
             <textarea
               value={draft}
               onChange={(event) => setDraft(event.currentTarget.value)}
+              onPaste={image.onPaste}
               onKeyDown={(event) => {
                 // Enter envia; Shift+Enter quebra linha — o comportamento de todo chat.
                 if (event.key === "Enter" && !event.shiftKey) {
@@ -440,16 +458,23 @@ function ConversationPane({
               rows={2}
               disabled={busy}
               aria-label="Responder como suporte"
-              placeholder={closed ? "Responder reabre a conversa" : "Responder como suporte (Enter envia)"}
+              placeholder={
+                image.file
+                  ? "Legenda (opcional) — Enter envia"
+                  : closed
+                    ? "Responder reabre a conversa"
+                    : "Responder como suporte (Enter envia · Ctrl+V cola imagem)"
+              }
               className="min-h-[50px] min-w-0 flex-1 resize-none rounded-[16px] border border-brand-border bg-[image:var(--brand-surface-fill)] px-[14px] py-[12px] font-poppins text-[15px] lg:px-[20px] text-white outline-none placeholder:text-white/50 focus-visible:border-brand-orange disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={busy || draft.trim() === ""}
+              disabled={busy || (draft.trim() === "" && !image.file)}
               className="h-[50px] shrink-0 rounded-full bg-brand-orange px-[18px] font-poppins text-[15px] font-bold lg:px-[26px] text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               ENVIAR
             </button>
+            </div>
           </form>
         </div>
 
@@ -466,7 +491,7 @@ function ConversationPane({
   );
 }
 
-function StaffBubble({ message }: { message: StaffMessage }) {
+function StaffBubble({ message, imageSrc }: { message: StaffMessage; imageSrc: string | null }) {
   const time = listTime(message.createdAt);
 
   if (message.author === "SISTEMA") {
@@ -493,7 +518,17 @@ function StaffBubble({ message }: { message: StaffMessage }) {
           {staff ? message.authorName || "Suporte" : "Cliente"}
           {message.source === "DISCORD" ? <span className="ml-[6px] font-normal text-white/50">via Discord</span> : null}
         </p>
-        <p className="font-poppins text-[15px] leading-[22px] break-words whitespace-pre-wrap text-white">{message.body}</p>
+        {imageSrc ? <MessageImage src={imageSrc} /> : null}
+        {message.body ? (
+          <p
+            className={cn(
+              "font-poppins text-[15px] leading-[22px] break-words whitespace-pre-wrap text-white",
+              imageSrc && "mt-[6px]",
+            )}
+          >
+            {message.body}
+          </p>
+        ) : null}
         <p className="mt-[3px] text-right font-helvetica text-[11px] text-white/50">{time}</p>
       </div>
     </div>

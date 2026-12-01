@@ -1,6 +1,7 @@
 "use client";
 
-import { forwardRef, useId, type ChangeEvent, type InputHTMLAttributes } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { forwardRef, useId, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 import { applyMask, MASKS, type MaskKind } from "@/lib/masks";
 import { Field, fieldSurface } from "./Field";
@@ -43,10 +44,15 @@ const MASK_ATTRS: Record<MaskKind, InputHTMLAttributes<HTMLInputElement>> = {
  */
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
   function TextField(
-    { label, error, className, id, mask, onChange, value, defaultValue, ...props },
+    { label, error, className, id, mask, onChange, value, defaultValue, type, ...props },
     ref,
   ) {
     const generatedId = useId();
+    // Olho de mostrar/ocultar em TODO campo de senha (2026-12-01, pedido do
+    // usuário: login, cadastro e recuperar senha). Começa oculta; o botão só
+    // troca o `type` — o valor não sai do campo.
+    const isPassword = type === "password";
+    const [revealed, setRevealed] = useState(false);
     const inputId = id ?? generatedId;
     const errorId = `${inputId}-error`;
 
@@ -67,18 +73,33 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
 
     return (
       <Field label={label} htmlFor={inputId} error={error} errorId={errorId}>
-        <input
-          ref={ref}
-          id={inputId}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          className={cn(fieldSurface(error), "h-[50px] rounded-full", className)}
-          {...(mask ? MASK_ATTRS[mask] : {})}
-          {...props}
-          {...(value !== undefined ? { value: shown } : {})}
-          {...(defaultValue !== undefined ? { defaultValue: initial } : {})}
-          onChange={mask || onChange ? handleChange : undefined}
-        />
+        <div className="relative">
+          <input
+            ref={ref}
+            id={inputId}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            className={cn(fieldSurface(error), "h-[50px] rounded-full", isPassword && "pr-[56px]", className)}
+            {...(mask ? MASK_ATTRS[mask] : {})}
+            {...props}
+            type={isPassword && revealed ? "text" : type}
+            {...(value !== undefined ? { value: shown } : {})}
+            {...(defaultValue !== undefined ? { defaultValue: initial } : {})}
+            onChange={mask || onChange ? handleChange : undefined}
+          />
+          {isPassword ? (
+            <button
+              type="button"
+              onClick={() => setRevealed((current) => !current)}
+              aria-label={revealed ? "Ocultar senha" : "Mostrar senha"}
+              aria-pressed={revealed}
+              aria-controls={inputId}
+              className="absolute top-1/2 right-[14px] flex size-[36px] -translate-y-1/2 items-center justify-center rounded-full text-brand-fg-subtle transition-colors hover:text-white focus-visible:text-white focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:outline-none"
+            >
+              {revealed ? <EyeOff aria-hidden className="size-[20px]" /> : <Eye aria-hidden className="size-[20px]" />}
+            </button>
+          ) : null}
+        </div>
       </Field>
     );
   },

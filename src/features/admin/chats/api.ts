@@ -39,6 +39,31 @@ export function replyAsStaff(conversationId: string, body: string) {
   );
 }
 
+/** Imagem como SUPORTE (2026-12-01): multipart, sem `content-type` à mão. */
+export async function sendStaffImage(conversationId: string, file: File, caption = "") {
+  const form = new FormData();
+  form.append("image", file);
+  if (caption.trim()) form.append("caption", caption.trim());
+  const response = await fetchWithSession(
+    `${API_URL}/admin/support/conversations/${encodeURIComponent(conversationId)}/images`,
+    { method: "POST", headers: { accept: "application/json", "x-pt-surface": "client" }, body: form },
+  );
+  const body = (await response.json().catch(() => null)) as
+    | { data?: { conversation: StaffConversation; message: StaffMessage }; message?: unknown }
+    | null;
+  if (!response.ok || !body?.data) {
+    throw new Error(
+      typeof body?.message === "string" && response.status < 500 ? body.message : "Imagem não enviada.",
+    );
+  }
+  return body.data;
+}
+
+/** Endereço da imagem de uma mensagem (rota da equipe, com a sessão no cookie). */
+export function staffChatImageUrl(conversationId: string, messageId: string): string {
+  return `${API_URL}/admin/support/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/image`;
+}
+
 export function updateConversation(
   conversationId: string,
   patch: { status?: "ABERTA" | "FECHADA"; assigneeId?: string | null },

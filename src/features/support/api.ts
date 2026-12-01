@@ -113,6 +113,39 @@ export async function sendMessageHttp(id: string, body: string): Promise<ChatMes
 }
 
 /**
+ * Imagem no chat (2026-12-01): multipart (`image` + `caption`). Sem
+ * `content-type` à mão — o navegador põe o `boundary` do multipart.
+ */
+export async function sendImageHttp(id: string, file: File, caption = ""): Promise<ChatMessage> {
+  if (API_URL === "") throw new SupportError(0, "Atendimento indisponível.");
+  const form = new FormData();
+  form.append("image", file);
+  if (caption.trim()) form.append("caption", caption.trim());
+
+  let response: Response;
+  try {
+    response = await fetchWithSession(`${API_URL}/support/conversations/${encodeURIComponent(id)}/images`, {
+      method: "POST",
+      headers: { accept: "application/json", "x-pt-surface": "client" },
+      body: form,
+    });
+  } catch {
+    throw new SupportError(0, "Sem conexão. Tente de novo em instantes.");
+  }
+  const body = (await response.json().catch(() => null)) as { data?: { message?: ApiChatMessage }; message?: unknown } | null;
+  if (!response.ok || !body?.data?.message) {
+    const text = typeof body?.message === "string" ? body.message : "Imagem não enviada. Tente de novo.";
+    throw new SupportError(response.status, response.status === 429 ? "Muitas imagens seguidas. Espere um minuto." : text);
+  }
+  return toChatMessage(body.data.message);
+}
+
+/** Endereço da imagem de uma mensagem da conversa DO CLIENTE (cookie da sessão). */
+export function chatImageUrl(conversationId: string, messageId: string): string {
+  return `${API_URL}/support/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/image`;
+}
+
+/**
  * O cliente encerra a conversa (2026-10-20). Volta o resumo já FECHADO e a
  * linha "Conversa encerrada pelo cliente." — nula quando já estava encerrada.
  * Escrever de novo reabre.

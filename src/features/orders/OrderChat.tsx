@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { skipOptimizer } from "@/lib/imageOptimizer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createConversation } from "@/features/support/api";
+import { chatImageUrl, createConversation, sendImageHttp } from "@/features/support/api";
+import { CHAT_IMAGE_TYPES, MessageImage, PendingImage, useChatImageDraft } from "@/features/support/ChatImage";
 import type { SocketStatus } from "@/features/support/socket";
 import { StaffAvatar } from "@/features/support/StaffAvatar";
 import { startsStaffRun, type ChatMessage, type ConversationStatus } from "@/features/support/types";
@@ -51,7 +52,7 @@ export function OrderChat({
   userAvatar?: string;
 }) {
   const [conversationId, setConversationId] = useState(initialConversationId);
-  const { messages, status, send, append, close, closed, error } = useConversation(conversationId, {
+  const { messages, status, send, sendImage, append, close, closed, error } = useConversation(conversationId, {
     initialMessages,
     initialStatus,
     // O histórico já veio do servidor; e a conversa criada aqui nasce com a
@@ -66,6 +67,9 @@ export function OrderChat({
       : "",
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  // Imagem anexada (botão da galeria) ou colada com Ctrl+V — 2026-12-01.
+  const image = useChatImageDraft();
+  const fileRef = useRef<HTMLInputElement>(null);
 
   // Recém-pago: o cursor já no campo, pronto para enviar. O `?pago=1` sai do
   // endereço (sem navegar), para recarregar a página não repetir o aviso.
@@ -98,23 +102,28 @@ export function OrderChat({
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
-    if (text === "" || sending) return;
+    if ((text === "" && !image.file) || sending) return;
 
     setSending(true);
     setCreateError(null);
     try {
       if (!conversationId) {
+        // Sem conversa ainda: a primeira mensagem a abre. Só com imagem, a
+        // abertura leva uma linha curta e a imagem vem logo em seguida.
         const created = await createConversation({
           subject: subject ?? `Pedido ${reference}`,
-          body: text,
+          body: text || "Enviei uma imagem.",
           orderReference: reference,
         });
         setConversationId(created.conversation.id);
         append(created.message);
+        if (image.file) append(await sendImageHttp(created.conversation.id, image.file));
         setDraft("");
-      } else if (await send(text)) {
+        image.clear();
+      } else if (image.file ? await sendImage(image.file, text) : await send(text)) {
         // Limpa só depois da confirmação: se falhar, o texto fica no campo.
         setDraft("");
+        image.clear();
       }
     } catch (cause) {
       setCreateError(cause instanceof Error ? cause.message : "Mensagem não enviada.");
@@ -181,6 +190,7 @@ export function OrderChat({
                   message={message}
                   userAvatar={userAvatar}
                   showAuthor={startsStaffRun(message, messages[index - 1])}
+                  imageSrc={message.image && conversationId ? chatImageUrl(conversationId, message.id) : null}
                 />
               </div>
             );
@@ -189,32 +199,48 @@ export function OrderChat({
       </div>
 
       <form onSubmit={handleSend} className="mt-[25px] shrink-0">
+        {image.previewUrl || image.error ? (
+          <div className="mb-[12px]">
+            <PendingImage url={image.previewUrl} error={image.error} onRemove={image.clear} />
+          </div>
+        ) : null}
         <div className="flex items-center gap-[15px]">
           <input
             ref={inputRef}
             type="text"
             value={draft}
             onChange={(event) => setDraft(event.currentTarget.value)}
+            onPaste={image.onPaste}
             disabled={disabled}
             maxLength={2000}
             aria-label="Escrever mensagem"
-            placeholder="Escrever mensagem"
+            placeholder={image.file ? "Legenda (opcional)" : "Escrever mensagem"}
             className="h-[50px] min-w-0 flex-1 rounded-full border border-brand-border lg:w-[375px] lg:flex-none bg-[image:var(--brand-surface-fill)] px-[25px] font-poppins text-[16px] tracking-[0.16px] text-white outline-none placeholder:text-white/60 focus-visible:border-brand-orange disabled:cursor-not-allowed disabled:opacity-60"
           />
           <ComposerButton
             type="submit"
             label="Enviar mensagem"
             icon="/icons/order/send-button.svg"
-            disabled={disabled || draft.trim() === ""}
+            disabled={disabled || (draft.trim() === "" && !image.file)}
           />
-          {/* Anexo de imagem está no arquivo, mas não há onde guardar arquivo
-              nem o que fazer com ele — fica desabilitado em vez de abrir um
-              seletor que não leva a lugar nenhum. */}
+          {/* Anexar imagem (2026-12-01): o botão da galeria do arquivo abre o
+              seletor; Ctrl+V no campo também anexa. */}
           <ComposerButton
             type="button"
-            label="Anexar imagem (em breve)"
+            label="Anexar imagem"
             icon="/icons/order/gallery-button.svg"
-            disabled
+            disabled={disabled}
+            onClick={() => fileRef.current?.click()}
+          />
+          <input
+            ref={fileRef}
+            type="file"
+            accept={CHAT_IMAGE_TYPES.join(",")}
+            hidden
+            onChange={(event) => {
+              image.pick(event.target.files?.[0]);
+              event.target.value = "";
+            }}
           />
         </div>
 
@@ -281,10 +307,12 @@ function Bubble({
   message,
   userAvatar,
   showAuthor,
+  imageSrc,
 }: {
   message: ChatMessage;
   userAvatar?: string;
   showAuthor: boolean;
+  imageSrc: string | null;
 }) {
   // Aviso da própria loja ("Conversa encerrada pela equipe"): linha centrada,
   // sem avatar — não é ninguém falando.
@@ -327,9 +355,14 @@ function Bubble({
               {message.authorName || "Suporte"}
             </p>
           ) : null}
-          <p className="font-poppins text-[16px] leading-[24px] break-words text-white">
-            {message.body}
-          </p>
+          {imageSrc ? (
+            <div className="py-[4px]">
+              <MessageImage src={imageSrc} />
+            </div>
+          ) : null}
+          {message.body ? (
+            <p className="font-poppins text-[16px] leading-[24px] break-words text-white">{message.body}</p>
+          ) : null}
         </div>
       </div>
     </div>
@@ -341,16 +374,20 @@ function ComposerButton({
   label,
   icon,
   disabled,
+  onClick,
 }: {
   type: "submit" | "button";
   label: string;
   icon: string;
   disabled?: boolean;
+  onClick?: () => void;
 }) {
   return (
     <button
       type={type}
       disabled={disabled}
+      onClick={onClick}
+      title={onClick ? `${label} (ou cole com Ctrl+V)` : undefined}
       aria-label={label}
       className="size-[50px] shrink-0 rounded-full transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
     >

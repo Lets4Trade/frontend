@@ -36,7 +36,6 @@ import type { ConversationSummary } from "./types";
 
 type Summary = ConversationSummary & { lastAuthor?: string | null };
 
-const AUTO_DISMISS_MS = 15_000;
 
 export function useReplyAlerts({
   enabled,
@@ -86,12 +85,7 @@ export function useReplyAlerts({
     };
   }, [socket, audio]);
 
-  useEffect(() => {
-    if (!alert) return;
-    const timer = window.setTimeout(() => setAlert(null), AUTO_DISMISS_MS);
-    return () => window.clearTimeout(timer);
-  }, [alert]);
-
+  // Sem sumir sozinho (2026-12-01, pedido do usuário): fica até fechar ou abrir.
   const dismiss = useCallback(() => setAlert(null), []);
   return { alert, dismiss };
 }

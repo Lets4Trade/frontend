@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { closeConversation, openConversation, sendMessageHttp } from "./api";
+import { closeConversation, openConversation, sendImageHttp, sendMessageHttp, SupportError } from "./api";
 import { useSupportSocket, type SocketStatus } from "./socket";
 import {
   mergeMessage,
@@ -131,6 +131,22 @@ export function useConversation(
     [socket],
   );
 
+  /** Imagem (2026-12-01) — sempre por HTTP: o socket não leva arquivo. */
+  const sendImage = useCallback(async (file: File, caption = ""): Promise<boolean> => {
+    const id = idRef.current;
+    if (!id) return false;
+    try {
+      const message = await sendImageHttp(id, file, caption);
+      setMessages((current) => mergeMessage(current, message));
+      setConversationStatus("ABERTA");
+      setError(null);
+      return true;
+    } catch (cause) {
+      setError(cause instanceof SupportError ? cause.message : "Imagem não enviada. Tente de novo.");
+      return false;
+    }
+  }, []);
+
   const append = useCallback((message: ChatMessage) => {
     setMessages((current) => mergeMessage(current, message));
   }, []);
@@ -158,6 +174,7 @@ export function useConversation(
     error,
     status: status as SocketStatus,
     send,
+    sendImage,
     append,
     close,
     closed: conversationStatus === "FECHADA",

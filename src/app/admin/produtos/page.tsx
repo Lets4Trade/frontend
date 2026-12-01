@@ -80,7 +80,13 @@ export default async function AdminProductsPage({
             </p>
             {/* `returnTo`: a edição volta para esta mesma página e anda pela
                 lista com "Anterior / Próximo" (2026-11-04). */}
-            <ProductTable products={page.items} returnTo={buildHref(query, { page: page.page })} />
+            <ProductTable
+              products={page.items}
+              returnTo={buildHref(query, { page: page.page })}
+              serversByGame={Object.fromEntries(
+                games.map((item) => [item.id, item.servers.map(({ id, label }) => ({ id, label }))]),
+              )}
+            />
 
             <Pagination
               current={page.page}
