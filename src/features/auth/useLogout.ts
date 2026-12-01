@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { signOutNotify } from "@/features/support/push";
 import { logout } from "./authService";
 
 /**
@@ -23,6 +24,8 @@ export function useLogout(onStart?: () => void) {
   function signOut() {
     onStart?.();
     startTransition(async () => {
+      // Antes do logout: a remoção no servidor precisa da sessão (2026-12-01).
+      await signOutNotify();
       await logout();
       router.replace("/");
       router.refresh();

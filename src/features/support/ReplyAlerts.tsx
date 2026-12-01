@@ -2,6 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { playChime, useAudioUnlock } from "@/lib/chime";
+import {
+  disableNotify,
+  enableNotify,
+  pageNotificationsOn,
+  readNotifyState,
+  refreshNotify,
+  serverNotifyState,
+  subscribeNotify,
+} from "./push";
 import { useSupportSocket } from "./socket";
 import type { ConversationSummary } from "./types";
 
@@ -28,7 +37,6 @@ import type { ConversationSummary } from "./types";
 type Summary = ConversationSummary & { lastAuthor?: string | null };
 
 const AUTO_DISMISS_MS = 15_000;
-const NOTIFY_KEY = "l4t:avisos-chat";
 
 export function useReplyAlerts({
   enabled,
@@ -47,6 +55,12 @@ export function useReplyAlerts({
   const seen = useRef(new Set<string>());
   const viewingRef = useRef(isViewing);
   const onReplyRef = useRef(onReply);
+
+  // Confere a inscrição do push uma vez por sessão (conta trocada, inscrição
+  // renovada pelo navegador) — ver `refreshNotify`.
+  useEffect(() => {
+    if (enabled) void refreshNotify({ sync: true });
+  }, [enabled]);
 
   useEffect(() => {
     viewingRef.current = isViewing;
@@ -131,27 +145,14 @@ export function ReplyAlertCard({
 
 // ───────────────────── notificação do navegador ─────────────────────
 
-type NotifyState = "on" | "off" | "blocked" | "unsupported";
-
-const listeners = new Set<() => void>();
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-function readNotify(): NotifyState {
-  if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
-  if (Notification.permission === "denied") return "blocked";
-  if (Notification.permission !== "granted") return "off";
-  try {
-    return window.localStorage.getItem(NOTIFY_KEY) === "off" ? "off" : "on";
-  } catch {
-    return "on";
-  }
-}
-
+/**
+ * Aviso DA PÁGINA (aba aberta em segundo plano). Só no modo antigo: com o push
+ * ligado quem mostra é o service worker (`public/sw.js`) — os dois juntos
+ * duplicariam. Ver `push.ts`.
+ */
 function notifyBrowser(summary: ConversationSummary) {
   try {
-    if (readNotify() !== "on" || !document.hidden) return;
+    if (!pageNotificationsOn() || !document.hidden) return;
     const notification = new Notification("Nova mensagem da equipe", {
       body: summary.lastPreview || summary.subject,
       tag: `chat-${summary.id}`,
@@ -161,47 +162,69 @@ function notifyBrowser(summary: ConversationSummary) {
       notification.close();
     };
   } catch {
-    // Alguns navegadores (iOS) não criam notificação fora de service worker.
+    // Alguns navegadores (Android, iOS) não criam notificação fora de service worker.
   }
 }
 
 /**
- * Liga/desliga o aviso do navegador — dentro do popup do chat. O pedido de
- * permissão nasce do CLIQUE (pedir sozinho ao abrir a página é o que faz o
- * navegador bloquear o site).
+ * Liga/desliga os avisos — dentro do popup do chat. O pedido de permissão nasce
+ * do CLIQUE (pedir sozinho ao abrir a página é o que faz o navegador bloquear o
+ * site). Com push (2026-12-01) o aviso chega com o site fechado, inclusive no
+ * celular; no iPhone, só com o site na Tela de Início (regra da Apple).
  */
 export function ReplyNotifyToggle() {
-  const state = useSyncExternalStore(subscribe, readNotify, () => "unsupported" as NotifyState);
-  if (state === "unsupported") return null;
+  const state = useSyncExternalStore(subscribeNotify, readNotifyState, serverNotifyState);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (readNotifyState() === "loading") void refreshNotify();
+  }, []);
+
+  if (state === "loading" || state === "unsupported") return null;
+
+  if (state === "ios-install") {
+    return (
+      <p className="font-helvetica text-[12px] leading-[16px] text-brand-fg-subtle">
+        Para receber avisos no iPhone: toque em <strong className="text-white/80">Compartilhar</strong> →{" "}
+        <strong className="text-white/80">Adicionar à Tela de Início</strong> e abra o site por lá.
+      </p>
+    );
+  }
 
   async function toggle() {
+    setBusy(true);
+    setError(null);
     try {
-      if (state === "on") {
-        window.localStorage.setItem(NOTIFY_KEY, "off");
-      } else if (state === "off") {
-        const permission =
-          Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-        if (permission === "granted") window.localStorage.removeItem(NOTIFY_KEY);
-      }
-    } catch {
-      // Sem localStorage: o estado volta ao da permissão.
+      if (state === "on") await disableNotify();
+      else setError(await enableNotify());
+    } finally {
+      setBusy(false);
     }
-    listeners.forEach((listener) => listener());
   }
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      disabled={state === "blocked"}
-      title={state === "blocked" ? "Liberado nas configurações do navegador (cadeado ao lado do endereço)" : undefined}
-      className="font-helvetica text-[12px] text-brand-fg-subtle underline-offset-[3px] hover:text-white hover:underline disabled:cursor-not-allowed disabled:no-underline"
-    >
-      {state === "on"
-        ? "Avisos do navegador ligados (desligar)"
-        : state === "blocked"
-          ? "Avisos bloqueados no navegador"
-          : "Avisar no navegador quando responderem"}
-    </button>
+    <div className="flex flex-col items-center gap-[4px]">
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={state === "blocked" || busy}
+        title={state === "blocked" ? "Liberado nas configurações do navegador (cadeado ao lado do endereço)" : undefined}
+        className="font-helvetica text-[12px] text-brand-fg-subtle underline-offset-[3px] hover:text-white hover:underline disabled:cursor-not-allowed disabled:no-underline"
+      >
+        {busy
+          ? "Um instante…"
+          : state === "on"
+            ? "Avisos ligados neste aparelho (desligar)"
+            : state === "blocked"
+              ? "Avisos bloqueados no navegador"
+              : "Avisar quando a equipe responder"}
+      </button>
+      {error ? (
+        <p role="alert" className="font-helvetica text-[11px] text-red-300">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }

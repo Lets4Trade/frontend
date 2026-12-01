@@ -164,8 +164,11 @@ export async function generateMetadata(): Promise<Metadata> {
     ...BASE_METADATA,
     icons: {
       icon: [{ url, ...(type ? { type } : {}) }],
-      apple: [{ url }],
+      // Tela de Início do iPhone (2026-12-01, push do chat): ícone QUADRADO
+      // 180×180 próprio — o do painel é o da aba e pode não ser quadrado.
+      apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
     },
+    appleWebApp: { capable: true, title: "Lets4Trade", statusBarStyle: "black" },
   };
 }
 

@@ -258,6 +258,17 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: contentSecurityPolicy({ framableBySelf: true }) },
         ],
       },
+      // Service worker do push do chat (2026-12-01, `public/sw.js`). Sem cache:
+      // versão nova chega na próxima visita. CSP própria e mínima — ele não
+      // carrega script nem faz fetch, só mostra notificação e abre a página.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
     ];
   },
   images: {
