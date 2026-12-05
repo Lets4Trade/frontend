@@ -3,10 +3,12 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { googleTagIds, initGoogleTag, updateGoogleConsent } from "./gtag";
+import { googleTagIds, googleTagManagerId, initGoogleTag, updateGoogleConsent } from "./gtag";
 import { useConsent } from "./useConsent";
 
 const IDS = googleTagIds();
+const GTM_ID = googleTagManagerId();
+const CONFIGURED = IDS.length > 0 || GTM_ID !== null;
 
 /**
  * Carrega o Google tag SÓ com consentimento (ver `gtag.ts`). Fora do
@@ -29,10 +31,10 @@ export function GoogleTag() {
   const hidden = pathname.startsWith("/admin") || pathname.startsWith("/previa");
 
   useEffect(() => {
-    if (IDS.length === 0 || !choices) return;
+    if (!CONFIGURED || !choices) return;
     if (!loaded.current) {
       if (!allowed || hidden) return;
-      initGoogleTag(IDS, choices);
+      initGoogleTag(IDS, choices, GTM_ID);
       loaded.current = true;
       return;
     }
@@ -43,12 +45,23 @@ export function GoogleTag() {
 
   // Tirar o <Script> da árvore não descarrega nada; `next/script` também não
   // baixa duas vezes o mesmo `id`.
-  if (IDS.length === 0 || hidden || !allowed) return null;
+  if (!CONFIGURED || hidden || !allowed) return null;
   return (
-    <Script
-      id="google-tag"
-      src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(IDS[0])}`}
-      strategy="afterInteractive"
-    />
+    <>
+      {IDS.length > 0 && (
+        <Script
+          id="google-tag"
+          src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(IDS[0])}`}
+          strategy="afterInteractive"
+        />
+      )}
+      {GTM_ID && (
+        <Script
+          id="google-tag-manager"
+          src={`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_ID)}`}
+          strategy="afterInteractive"
+        />
+      )}
+    </>
   );
 }

@@ -63,11 +63,26 @@ const THREE_DS_SCRIPT_SOURCES = [
  * preenchido no build — sem Google configurado, a CSP fica fechada como antes.
  * O script só baixa com consentimento (`features/consent/GoogleTag.tsx`); a
  * CSP é a segunda trava, não a primeira.
+ *
+ * Tag Manager (2026-12-05): `NEXT_PUBLIC_GTM_ID` também abre. Os extras
+ * (`tagmanager.google.com`, `gstatic`, fontes do Google) são do modo de
+ * visualização (Tag Assistant). Tag de OUTRA empresa posta dentro do GTM
+ * (Meta, Hotjar, TikTok…) continua bloqueada até o domínio dela entrar aqui.
  */
-const GOOGLE_TAG = (process.env.NEXT_PUBLIC_GOOGLE_TAG_IDS ?? "").trim() !== "";
+const GOOGLE_TAG =
+  (process.env.NEXT_PUBLIC_GOOGLE_TAG_IDS ?? "").trim() !== "" ||
+  (process.env.NEXT_PUBLIC_GTM_ID ?? "").trim() !== "";
+const GTM = (process.env.NEXT_PUBLIC_GTM_ID ?? "").trim() !== "";
 const GOOGLE_SCRIPT = GOOGLE_TAG
-  ? ["https://*.googletagmanager.com", "https://www.googleadservices.com", "https://googleads.g.doubleclick.net"]
+  ? [
+      "https://*.googletagmanager.com",
+      "https://www.googleadservices.com",
+      "https://googleads.g.doubleclick.net",
+      ...(GTM ? ["https://tagmanager.google.com"] : []),
+    ]
   : [];
+const GOOGLE_STYLE = GTM ? ["https://tagmanager.google.com", "https://fonts.googleapis.com"] : [];
+const GOOGLE_FONT = GTM ? ["https://fonts.gstatic.com"] : [];
 const GOOGLE_IMG = GOOGLE_TAG
   ? [
       "https://*.google-analytics.com",
@@ -75,6 +90,7 @@ const GOOGLE_IMG = GOOGLE_TAG
       "https://*.g.doubleclick.net",
       "https://*.google.com",
       "https://*.google.com.br",
+      ...(GTM ? ["https://ssl.gstatic.com", "https://www.gstatic.com"] : []),
     ]
   : [];
 const GOOGLE_CONNECT = GOOGLE_TAG
@@ -113,11 +129,11 @@ function contentSecurityPolicy({ checkout = false, framableBySelf = false } = {}
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     "script-src": ["'self'", "'unsafe-inline'", ...(isDev ? ["'unsafe-eval'"] : []), ...threeDs, ...GOOGLE_SCRIPT],
-    "style-src": ["'self'", "'unsafe-inline'"],
+    "style-src": ["'self'", "'unsafe-inline'", ...GOOGLE_STYLE],
     // `i.imgur.com`: imagem por link do Imgur no texto do blog/seções/descrição
     // (2026-10-16). Só esse host — o mesmo que `IMGUR_IMAGE` aceita no texto.
     "img-src": ["'self'", "data:", "blob:", apiOrigin, "https://i.imgur.com", ...GOOGLE_IMG, ...anyHttps],
-    "font-src": ["'self'", "data:"],
+    "font-src": ["'self'", "data:", ...GOOGLE_FONT],
     "connect-src": ["'self'", apiOrigin, apiSocket, ...(isDev ? ["ws:"] : []), ...GOOGLE_CONNECT, ...anyHttps],
     // `'self'` para o editor de páginas embutir a prévia (`/previa/...`) — só a
     // própria origem, e quem decide se aceita ser embutida é a página embutida.

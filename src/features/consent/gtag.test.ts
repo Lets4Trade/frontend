@@ -2,19 +2,62 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   consentModeOf,
   googleTagIds,
+  googleTagManagerId,
   initGoogleTag,
   purchaseConversion,
+  resetGoogleTagForTests,
   trackPurchase,
   updateGoogleConsent,
 } from "./gtag";
 
-type W = Window & { dataLayer?: IArguments[]; gtag?: unknown };
+type W = Window & { dataLayer?: unknown[]; gtag?: unknown };
 const w = window as W;
-const calls = () => (w.dataLayer ?? []).map((args) => Array.from(args));
+const calls = () =>
+  (w.dataLayer ?? []).filter((x) => !isPlainObject(x)).map((args) => Array.from(args as IArguments));
+const objects = () => (w.dataLayer ?? []).filter(isPlainObject);
+function isPlainObject(x: unknown): x is Record<string, unknown> {
+  return Object.prototype.toString.call(x) === "[object Object]";
+}
 
 afterEach(() => {
   delete w.dataLayer;
   delete w.gtag;
+  resetGoogleTagForTests();
+});
+
+describe("googleTagManagerId", () => {
+  it("só GTM-XXXX (o ID vai para a URL do script)", () => {
+    expect(googleTagManagerId(" gtm-w4kmwrr6 ")).toBe("GTM-W4KMWRR6");
+    expect(googleTagManagerId("GTM-1\"><script>")).toBeNull();
+    expect(googleTagManagerId("AW-123456789")).toBeNull();
+    expect(googleTagManagerId(undefined)).toBeNull();
+  });
+});
+
+describe("Tag Manager", () => {
+  it("início do contêiner vem DEPOIS do consentimento padrão", () => {
+    initGoogleTag([], { measurement: false, media: false, marketing: true }, "GTM-W4KMWRR6");
+    const layer = w.dataLayer ?? [];
+    const consentAt = layer.findIndex((x) => !isPlainObject(x) && Array.from(x as IArguments)[0] === "consent");
+    const gtmAt = layer.findIndex((x) => isPlainObject(x) && x.event === "gtm.js");
+    expect(consentAt).toBe(0);
+    expect(gtmAt).toBeGreaterThan(consentAt);
+  });
+
+  it("compra vai também como e-commerce do dataLayer, só com GTM", () => {
+    initGoogleTag(["AW-1234"], { measurement: true, media: false, marketing: true });
+    trackPurchase({ id: "pay-a", amountCents: 1000 });
+    expect(objects().some((o) => o.event === "purchase")).toBe(false);
+    delete w.dataLayer;
+    delete w.gtag;
+
+    initGoogleTag([], { measurement: true, media: false, marketing: true }, "GTM-W4KMWRR6");
+    trackPurchase({ id: "pay-b", amountCents: 6520 });
+    expect(objects().slice(-2)).toEqual([
+      { ecommerce: null },
+      { event: "purchase", ecommerce: { transaction_id: "pay-b", value: 65.2, currency: "BRL" } },
+    ]);
+  });
 });
 
 describe("googleTagIds", () => {

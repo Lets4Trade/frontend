@@ -1,12 +1,20 @@
 import type { ConsentChoices } from "./consent";
 
 /**
- * Google tag (gtag.js) — Google Ads + Google Analytics 4 (2026-11-03).
+ * Google tag (gtag.js) — Google Ads + Google Analytics 4 (2026-11-03) — e
+ * Google Tag Manager (2026-12-05).
  *
  * ── Configuração ───────────────────────────────────────────────────────────
  * `NEXT_PUBLIC_GOOGLE_TAG_IDS` = IDs separados por vírgula (`AW-123,G-ABC`).
  * `NEXT_PUBLIC_GOOGLE_ADS_PURCHASE` = "rótulo" da conversão de compra no Ads
- * (`AW-123/AbCdEf`). Vazios → nada do Google carrega e a CSP não abre.
+ * (`AW-123/AbCdEf`).
+ * `NEXT_PUBLIC_GTM_ID` = contêiner do Tag Manager (`GTM-ABC123`).
+ * Todos vazios → nada do Google carrega e a CSP não abre.
+ *
+ * GTM e gtag juntos: se o contêiner do GTM TAMBÉM tiver a tag de conversão do
+ * Ads, a mesma compra conta duas vezes — a conversão fica num lugar só.
+ * O `<noscript>` do GTM (iframe para quem está sem JavaScript) NÃO entra: ele
+ * não tem como esperar o aviso de cookies.
  * Por variável de ambiente, e não pelo painel: o ID decide QUE script roda na
  * página e que domínios a CSP libera — mudar isso é deploy, não edição de texto.
  *
@@ -26,6 +34,7 @@ import type { ConsentChoices } from "./consent";
 
 const ID_PATTERN = /^(AW|G|GT|DC)-[A-Z0-9]{4,20}$/;
 const CONVERSION_PATTERN = /^AW-[0-9]{4,20}\/[A-Za-z0-9_-]{4,64}$/;
+const GTM_PATTERN = /^GTM-[A-Z0-9]{4,20}$/;
 
 /** Lido no build (NEXT_PUBLIC_*). Inválido é DESCARTADO — vai para uma URL de script. */
 export function googleTagIds(raw = process.env.NEXT_PUBLIC_GOOGLE_TAG_IDS): string[] {
@@ -38,6 +47,12 @@ export function googleTagIds(raw = process.env.NEXT_PUBLIC_GOOGLE_TAG_IDS): stri
 export function purchaseConversion(raw = process.env.NEXT_PUBLIC_GOOGLE_ADS_PURCHASE): string | null {
   const value = (raw ?? "").trim();
   return CONVERSION_PATTERN.test(value) ? value : null;
+}
+
+/** Contêiner do Tag Manager. Inválido é DESCARTADO — vai para uma URL de script. */
+export function googleTagManagerId(raw = process.env.NEXT_PUBLIC_GTM_ID): string | null {
+  const value = (raw ?? "").trim().toUpperCase();
+  return GTM_PATTERN.test(value) ? value : null;
 }
 
 type ConsentState = "granted" | "denied";
@@ -55,11 +70,14 @@ export function consentModeOf(choices: ConsentChoices): Record<string, ConsentSt
 type Gtag = (...args: unknown[]) => void;
 type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: Gtag };
 
+let gtmStarted = false;
+
 /**
  * Cria a fila do gtag (antes do script chegar, os comandos esperam nela) com o
- * consentimento JÁ decidido, e configura os IDs. Idempotente.
+ * consentimento JÁ decidido, configura os IDs e, com GTM, marca o início do
+ * contêiner — DEPOIS do consentimento, para o GTM já nascer sabendo. Idempotente.
  */
-export function initGoogleTag(ids: string[], choices: ConsentChoices): void {
+export function initGoogleTag(ids: string[], choices: ConsentChoices, gtmId: string | null = null): void {
   const w = window as GtagWindow;
   if (w.gtag) return;
   w.dataLayer = w.dataLayer ?? [];
@@ -73,6 +91,10 @@ export function initGoogleTag(ids: string[], choices: ConsentChoices): void {
   w.gtag("set", "ads_data_redaction", !choices.marketing);
   w.gtag("js", new Date());
   for (const id of ids) w.gtag("config", id);
+  if (gtmId) {
+    w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+    gtmStarted = true;
+  }
 }
 
 export function updateGoogleConsent(choices: ConsentChoices): void {
@@ -85,7 +107,9 @@ export function updateGoogleConsent(choices: ConsentChoices): void {
 const sent = new Set<string>();
 
 /**
- * Compra aprovada → evento `purchase` (GA4) + conversão de compra (Ads).
+ * Compra aprovada → evento `purchase` (GA4) + conversão de compra (Ads). Com
+ * GTM, também o `purchase` no formato de e-commerce do dataLayer, para servir
+ * de acionador dentro do contêiner.
  * Sem gtag carregado (sem ID ou sem consentimento) não faz nada. O
  * `transaction_id` faz o Google descartar repetição (recarregar a tela).
  */
@@ -99,4 +123,14 @@ export function trackPurchase({ id, amountCents }: { id: string; amountCents: nu
   if (conversion) {
     w.gtag("event", "conversion", { send_to: conversion, transaction_id: id, value, currency: "BRL" });
   }
+  if (gtmStarted) {
+    // `ecommerce: null` antes: o GTM mescla objetos, e um e-commerce anterior vazaria neste.
+    w.dataLayer!.push({ ecommerce: null });
+    w.dataLayer!.push({ event: "purchase", ecommerce: { transaction_id: id, value, currency: "BRL" } });
+  }
+}
+
+/** Só para testes: o GTM "iniciado" vive no módulo. */
+export function resetGoogleTagForTests(): void {
+  gtmStarted = false;
 }
