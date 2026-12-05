@@ -319,7 +319,9 @@ function OfferArt({ desktop, mobile }: { desktop?: string; mobile?: string }) {
   return (
     <div className="relative h-[200px] w-full bg-black/40">
       <picture>
-        {small ? <source media={MOBILE_ART_QUERY} srcSet={small.srcSet} sizes={small.sizes} /> : null}
+        {/* `?? src`: sem o otimizador (`unoptimized`) o `srcSet` vem vazio e o
+            `<source>` seria ignorado — a arte de celular nunca aparecia. */}
+        {small ? <source media={MOBILE_ART_QUERY} srcSet={small.srcSet ?? small.src} sizes={small.sizes} /> : null}
         {/* O <img> do next/image (getImageProps): srcset otimizado. */}
         <img {...image} alt="" className="object-cover" />
       </picture>

@@ -1,5 +1,6 @@
 import { cn } from "@/lib/cn";
 import { UserEditDialog } from "./UserEditDialog";
+import { UserTierSelect } from "./UserTierSelect";
 import {
   formatDateTime,
   phoneOrDash,
@@ -23,7 +24,9 @@ const COLUMNS = [
   { key: "phone", label: "Telefone", width: 213 },
   { key: "name", label: "Cliente", width: 180 },
   { key: "role", label: "Cargo Atual", width: 172 },
-  { key: "status", label: "Status de Conta", width: 220 },
+  { key: "status", label: "Status de Conta", width: 180 },
+  // Fidelidade (2026-12-05, pedido do usuário): troca o nível direto na lista.
+  { key: "tier", label: "Fidelidade", width: 200 },
   { key: "orders", label: "Compras", width: 153 },
   { key: "createdAt", label: "Data de Criação", width: 200 },
   // Coluna de ações — NÃO está no arquivo do Figma. O lápis abre o modal de
@@ -47,7 +50,7 @@ const COLUMNS = [
  * Figma: a tabela desenhada não tem ação nenhuma, e o botão foi pedido depois.
  * `w-full` e não os 1720 do arquivo: com `table-fixed`, as larguras em px
  * das colunas continuam valendo e a ÚLTIMA (sem largura) absorve o que
- * sobra. As colunas somam 1138, então a tabela cabe bem antes de qualquer
+ * sobra. As colunas somam 1298, então a tabela cabe bem antes de qualquer
  * viewport realista — e a página nunca ganha barra horizontal.
  */
 export function UsersTable({
@@ -66,9 +69,9 @@ export function UsersTable({
        que a loja inteira evita; barra numa tabela larga é o comportamento
        esperado, e mantém o cabeçalho do painel no lugar. */
     <div className="scrollbar-orange relative -mx-[10px] overflow-x-auto px-[10px]">
-      <table className="w-full min-w-[1138px] table-fixed border-collapse">
+      <table className="w-full min-w-[1298px] table-fixed border-collapse">
         <caption className="sr-only">
-          Usuários da plataforma, com cargo, status de conta, número de compras
+          Usuários da plataforma, com cargo, status de conta, nível de fidelidade, número de compras
           e data de criação
         </caption>
 
@@ -119,6 +122,21 @@ export function UsersTable({
                 <StatusPill status={user.status} />
               </Cell>
 
+              {/* `overflow-visible`: o select não pode ser cortado pelo `truncate` da célula. */}
+              <Cell className="overflow-visible pt-[8px] pb-[6px]">
+                {user.tier ? (
+                  <UserTierSelect
+                    userId={user.id}
+                    userName={user.name}
+                    tier={user.tier}
+                    tierLocked={Boolean(user.tierLocked)}
+                    tierOptions={tierOptions}
+                  />
+                ) : (
+                  "-"
+                )}
+              </Cell>
+
               <Cell>{user.orderCount}</Cell>
               <Cell>{formatDateTime(user.createdAt)}</Cell>
 
@@ -135,9 +153,14 @@ export function UsersTable({
   );
 }
 
-function Cell({ children }: { children: React.ReactNode }) {
+function Cell({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <td className="truncate border-t border-white/15 pt-[12px] pb-[10px] font-helvetica text-[16px] leading-[16px] tracking-[0.16px] text-brand-placeholder">
+    <td
+      className={cn(
+        "truncate border-t border-white/15 pt-[12px] pb-[10px] font-helvetica text-[16px] leading-[16px] tracking-[0.16px] text-brand-placeholder",
+        className,
+      )}
+    >
       {children}
     </td>
   );

@@ -7,6 +7,7 @@ import { apiFail, apiOk } from "@/test/actionFixtures";
 import {
   deleteUserAction,
   getUserDetailAction,
+  setUserTierAction,
   updateUserAction,
   type UserEdit,
 } from "./actions";
@@ -159,5 +160,30 @@ describe("deleteUserAction", () => {
       ok: false,
       message: expect.stringContaining("Ação bloqueada"),
     });
+  });
+});
+
+/** Fidelidade direto na lista (2026-12-05). */
+describe("setUserTierAction", () => {
+  it("manda SÓ o nível (PATCH parcial) e revalida a lista", async () => {
+    expect(await setUserTierAction("u1", "OURO")).toEqual({ ok: true });
+    expect(patch).toHaveBeenCalledWith("/admin/users/u1", { tier: "OURO" });
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/usuarios");
+    await setUserTierAction("u1", "AUTO");
+    expect(patch).toHaveBeenLastCalledWith("/admin/users/u1", { tier: "AUTO" });
+  });
+
+  it("não-ADMIN, id com cara de caminho e nível inventado não chamam a API", async () => {
+    role.mockResolvedValue("EDITOR");
+    expect(await setUserTierAction("u1", "OURO")).toEqual({ ok: false, message: NO_PERMISSION });
+    role.mockResolvedValue("ADMIN");
+    expect(await setUserTierAction("../orders", "OURO")).toMatchObject({ ok: false });
+    expect(await setUserTierAction("u1", "PLATINA")).toMatchObject({ ok: false });
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it("falha da API vira mensagem", async () => {
+    patch.mockResolvedValue(apiFail(404));
+    expect(await setUserTierAction("u1", "OURO")).toEqual({ ok: false, message: "Este usuário não existe mais." });
   });
 });

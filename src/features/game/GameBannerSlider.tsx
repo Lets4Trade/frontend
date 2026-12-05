@@ -198,15 +198,17 @@ function BannerArt({ banner, priority }: { banner: GameBanner; priority: boolean
   if (banner.mobileImage) {
     const loading = priority ? ("eager" as const) : undefined;
     const fetchPriority = priority ? ("high" as const) : undefined;
-    const {
-      props: { srcSet: mobile },
-    } = getImageProps({
+    const { props: small } = getImageProps({
       src: banner.mobileImage.src,
       alt: "",
       width: banner.mobileImage.width,
       height: banner.mobileImage.height,
       sizes: "100vw",
     });
+    // Com o otimizador desligado (`unoptimized`, 2026-12-01) o `srcSet` vem
+    // VAZIO e só o `src` existe. `<source>` sem srcset é ignorado: o celular
+    // caía na arte do computador, cortada na caixa 2:1 (2026-12-05).
+    const mobile = small.srcSet ?? small.src;
     const { props: desktop } = getImageProps({
       src: banner.image.src,
       alt: banner.image.alt ?? "",

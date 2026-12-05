@@ -123,6 +123,29 @@ export async function updateUserAction(
   return { ok: true };
 }
 
+/**
+ * Troca SÓ o nível de fidelidade, direto da lista (2026-12-05, pedido do
+ * usuário: "clicar e trocar pra não precisar ficar entrando usuário por
+ * usuário"). O PATCH é parcial: o resto da conta não vai junto, então nada do
+ * que o modal edita pode ser sobrescrito por uma lista desatualizada.
+ * `AUTO` devolve ao nível pelo total gasto; os outros fixam à mão.
+ */
+export async function setUserTierAction(id: string, tier: string): Promise<MutationResult> {
+  const denied = await requireAdmin();
+  if (denied) return { ok: false, message: denied };
+  if (!isValidId(id) || typeof tier !== "string" || !TIER_VALUES.includes(tier)) {
+    return { ok: false, message: "Nível inválido." };
+  }
+
+  const response = await apiPatch<unknown>(`/admin/users/${encodeURIComponent(id)}`, { tier });
+  if (!response.ok) {
+    return { ok: false, message: mutationMessage(response.status) };
+  }
+
+  revalidatePath("/admin/usuarios");
+  return { ok: true };
+}
+
 export async function deleteUserAction(id: string): Promise<MutationResult> {
   const denied = await requireAdmin();
   if (denied) return { ok: false, message: denied };

@@ -7,7 +7,7 @@
  * Desde 2026-11-18 cada CATEGORIA/SUBCATEGORIA tem a sua própria ordem
  * (`orderScope`/`categoryOrder`): escolher uma no filtro troca a LISTA que se
  * organiza, e a lista da aba inteira (sem categoria) não muda.
- * Busca e servidor só recortam a lista escolhida: mexer nos visíveis NÃO pode
+ * Busca, plataforma e servidor só recortam a lista escolhida: mexer nos visíveis NÃO pode
  * embaralhar os escondidos — os visíveis trocam de lugar ENTRE AS POSIÇÕES QUE
  * JÁ OCUPAVAM (`applyVisibleOrder`), e cada escondido fica onde estava.
  */
@@ -17,6 +17,14 @@ export type FilterableProduct = {
   id: string;
   name: string;
   serverId?: string | null;
+  /** Rótulo do servidor: a busca também olha (2026-12-04). */
+  serverLabel?: string | null;
+  /**
+   * Plataforma do servidor (PC/PLAYSTATION/XBOX), vinda da lista de servidores
+   * do jogo. Item de MESMO nome em servidores/plataformas diferentes (2026-12-04,
+   * pedido do usuário) só se separa por aqui.
+   */
+  platform?: string | null;
   categoryId?: string | null;
   extraCategoryIds?: string[];
 };
@@ -28,7 +36,13 @@ export const ALL = "all";
 export const NONE = "none";
 
 export type OrderFilters = {
+  /**
+   * Palavras soltas, sem acento e sem caixa. Cada uma precisa aparecer no nome,
+   * no servidor ou na plataforma: "poção xbox" acha a Poção dos servidores de Xbox.
+   */
   search: string;
+  /** `ALL` ou a plataforma do servidor (PC/PLAYSTATION/XBOX). */
+  platform: string;
   /** `ALL`, `NONE` (sem servidor) ou id do servidor. */
   server: string;
   /** `ALL`, `NONE` (sem categoria) ou id da categoria de 1º nível. */
@@ -37,17 +51,40 @@ export type OrderFilters = {
   subcategory: string;
 };
 
-export const EMPTY_FILTERS: OrderFilters = { search: "", server: ALL, category: ALL, subcategory: ALL };
+export const EMPTY_FILTERS: OrderFilters = {
+  search: "",
+  platform: ALL,
+  server: ALL,
+  category: ALL,
+  subcategory: ALL,
+};
 
 export function hasFilters(filters: OrderFilters): boolean {
   return (
-    filters.search.trim() !== "" || filters.server !== ALL || filters.category !== ALL || filters.subcategory !== ALL
+    filters.search.trim() !== "" ||
+    filters.platform !== ALL ||
+    filters.server !== ALL ||
+    filters.category !== ALL ||
+    filters.subcategory !== ALL
   );
 }
 
 /** Minúsculas e sem acento: "Poção" acha "pocao". */
 function fold(text: string): string {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** Como a busca chama cada plataforma (o enum + o nome de gente + apelidos). */
+const PLATFORM_WORDS: Record<string, string> = {
+  PC: "pc computador",
+  PLAYSTATION: "playstation ps ps4 ps5 psn",
+  XBOX: "xbox",
+};
+
+/** O texto em que a busca procura: nome, servidor e plataforma. */
+function searchText(product: FilterableProduct): string {
+  const platform = product.platform ? (PLATFORM_WORDS[product.platform] ?? product.platform) : "";
+  return fold([product.name, product.serverLabel ?? "", platform].join(" "));
 }
 
 /**
@@ -59,8 +96,13 @@ export function matchesFilters(
   filters: OrderFilters,
   categories: readonly OrderCategory[],
 ): boolean {
-  const term = fold(filters.search.trim());
-  if (term && !fold(product.name).includes(term)) return false;
+  const words = fold(filters.search).split(/\s+/).filter(Boolean);
+  if (words.length > 0) {
+    const text = searchText(product);
+    if (!words.every((word) => text.includes(word))) return false;
+  }
+
+  if (filters.platform !== ALL && product.platform !== filters.platform) return false;
 
   if (filters.server === NONE ? product.serverId : filters.server !== ALL && product.serverId !== filters.server) {
     return false;
@@ -91,7 +133,7 @@ export function orderScope(filters: Pick<OrderFilters, "category" | "subcategory
   return null;
 }
 
-/** Os filtros de busca e servidor, sem o de categoria (que vira a lista). */
+/** Os filtros de busca, plataforma e servidor, sem o de categoria (que vira a lista). */
 export function cutFilters(filters: OrderFilters): OrderFilters {
   return { ...filters, category: ALL, subcategory: ALL };
 }

@@ -29,6 +29,23 @@ describe("matchesFilters", () => {
     expect(matchesFilters(p("Elmo"), { ...EMPTY_FILTERS, search: "pocao" }, categories)).toBe(false);
   });
 
+  it("busca por palavras soltas no nome, no servidor e na plataforma (2026-12-04)", () => {
+    const xbox = p("Poção Grande", { serverLabel: "Oficial", platform: "XBOX" });
+    const pc = p("Poção Grande", { serverLabel: "Oficial", platform: "PC" });
+    const search = (term: string) => ({ ...EMPTY_FILTERS, search: term });
+    expect(matchesFilters(xbox, search("pocao xbox"), categories)).toBe(true);
+    expect(matchesFilters(pc, search("pocao xbox"), categories)).toBe(false);
+    expect(matchesFilters(pc, search("grande  oficial"), categories)).toBe(true);
+    expect(matchesFilters(p("Elmo", { platform: "PLAYSTATION" }), search("elmo ps5"), categories)).toBe(true);
+  });
+
+  it("plataforma: só os servidores dela; sem servidor fica de fora", () => {
+    const filters = { ...EMPTY_FILTERS, platform: "XBOX" };
+    expect(matchesFilters(p("a", { serverId: "s1", platform: "XBOX" }), filters, categories)).toBe(true);
+    expect(matchesFilters(p("a", { serverId: "s2", platform: "PC" }), filters, categories)).toBe(false);
+    expect(matchesFilters(p("a", { serverId: null }), filters, categories)).toBe(false);
+  });
+
   it("servidor: id ou sem servidor", () => {
     expect(matchesFilters(p("a", { serverId: "s1" }), { ...EMPTY_FILTERS, server: "s1" }, categories)).toBe(true);
     expect(matchesFilters(p("a", { serverId: "s2" }), { ...EMPTY_FILTERS, server: "s1" }, categories)).toBe(false);
@@ -120,8 +137,9 @@ describe("ordem própria da categoria (2026-11-18)", () => {
     expect(orderScope({ category: NONE, subcategory: ALL })).toBeNull();
     expect(orderScope({ category: "armas", subcategory: ALL })).toBe("armas");
     expect(orderScope({ category: "armas", subcategory: "chaves" })).toBe("chaves");
-    expect(cutFilters({ search: "x", server: "s1", category: "armas", subcategory: "chaves" })).toEqual({
+    expect(cutFilters({ search: "x", platform: "PC", server: "s1", category: "armas", subcategory: "chaves" })).toEqual({
       search: "x",
+      platform: "PC",
       server: "s1",
       category: ALL,
       subcategory: ALL,

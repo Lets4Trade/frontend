@@ -41,6 +41,10 @@ export type AdminUser = {
   status: AdminUserStatus;
   orderCount: number;
   createdAt: string;
+  /** Nível de fidelidade (2026-12-05): a coluna troca direto na lista. Ausente em API antiga. */
+  tier?: string;
+  /** Fixo à mão (não segue o total gasto). Ausente = falso. */
+  tierLocked?: boolean;
 };
 
 /**

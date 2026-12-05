@@ -1,12 +1,21 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+/** `true` imita o `images.unoptimized` de produção: `srcSet` vazio, só `src`. */
+const imageMode = vi.hoisted(() => ({ unoptimized: false }));
+
 vi.mock("next/image", () => ({
   // eslint-disable-next-line @next/next/no-img-element -- stub de teste
   default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
   // Basta o formato que o `<picture>` consome: `srcSet` e os atributos do `<img>`.
   getImageProps: ({ src, ...rest }: { src: string } & Record<string, unknown>) => ({
-    props: { src, srcSet: `${src} 1x`, alt: rest.alt, loading: rest.loading, fetchPriority: rest.fetchPriority },
+    props: {
+      src,
+      srcSet: imageMode.unoptimized ? undefined : `${src} 1x`,
+      alt: rest.alt,
+      loading: rest.loading,
+      fetchPriority: rest.fetchPriority,
+    },
   }),
 }));
 
@@ -112,6 +121,20 @@ describe("GameBannerSlider", () => {
     expect(picture?.querySelector("img")?.getAttribute("fetchpriority")).toBe("high");
     // Banner sem arte de celular continua na <Image> de sempre.
     expect(container.querySelectorAll("picture")).toHaveLength(1);
+  });
+
+  it("sem o otimizador de imagens (2026-12-05): a fonte do celular usa o src, senão o celular via a arte do computador cortada", () => {
+    imageMode.unoptimized = true;
+    try {
+      const withMobile: GameBanner = {
+        ...banner("a"),
+        mobileImage: { src: "/a-mobile.webp", alt: "", width: 800, height: 400 },
+      };
+      const { container } = render(<GameBannerSlider banners={[withMobile]} />);
+      expect(container.querySelector("picture source")?.getAttribute("srcset")).toBe("/a-mobile.webp");
+    } finally {
+      imageMode.unoptimized = false;
+    }
   });
 
   it("celular (2026-11-18): setas escondidas e barrinhas menores ABAIXO da arte", () => {

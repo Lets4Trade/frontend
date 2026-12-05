@@ -22,7 +22,8 @@ import Image from "next/image";
 import { useMemo, useState, useTransition, type MouseEvent } from "react";
 import { Field, fieldSurface } from "@/components/ui/Field";
 import { SelectField } from "@/components/ui/SelectField";
-import { serverIcon } from "../ServerName";
+import { ServerName, serverIcon } from "../ServerName";
+import { SERVER_PLATFORM_LABEL, SERVER_PLATFORMS, isServerPlatform } from "@/features/game/serverPlatform";
 import { cn } from "@/lib/cn";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
 import { saveProductOrderAction } from "./actions";
@@ -51,6 +52,9 @@ import {
  * Figma). É o que define o que é "a primeira fileira" aqui.
  */
 const ROW = 6;
+
+/** Padrão estável: um `[]` novo a cada render refaria o mapa de produtos. */
+const NO_SERVERS: { id: string; label: string; platform?: string | null }[] = [];
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
 
@@ -81,7 +85,7 @@ export function ProductOrderBoard({
   tabId,
   initial,
   initialCategoryOrders = {},
-  servers = [],
+  servers = NO_SERVERS,
   categories = [],
 }: {
   gameId: string;
@@ -107,7 +111,19 @@ export function ProductOrderBoard({
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const byId = useMemo(() => new Map(initial.map((item) => [item.id, item])), [initial]);
+  // Cada produto ganha a PLATAFORMA do servidor (2026-12-04, pedido do usuário):
+  // item de mesmo nome em PC/PlayStation/Xbox só se separa por ela.
+  const serverById = useMemo(() => new Map(servers.map((server) => [server.id, server])), [servers]);
+  const byId = useMemo(
+    () =>
+      new Map(
+        initial.map((item) => {
+          const server = item.serverId ? serverById.get(item.serverId) : undefined;
+          return [item.id, { ...item, platform: server?.platform ?? null } satisfies TileProduct];
+        }),
+      ),
+    [initial, serverById],
+  );
   const filtered = hasFilters(filters);
 
   // Qual lista está aberta: a da aba (`null`) ou a de uma categoria.
@@ -138,6 +154,21 @@ export function ProductOrderBoard({
   const roots = categories.filter((category) => !category.parentId);
   const children = categories.filter((category) => category.parentId && category.parentId === filters.category);
   const hasNoServer = initial.some((item) => !item.serverId);
+  // Plataformas que aparecem nesta aba (o filtro só vale com 2+).
+  const platforms = SERVER_PLATFORMS.filter((platform) =>
+    initial.some((item) => item.serverId && serverById.get(item.serverId)?.platform === platform),
+  );
+  // Servidores da plataforma escolhida; rótulo repetido ganha a plataforma.
+  const serverOptions = servers.filter((server) => filters.platform === ALL || server.platform === filters.platform);
+  const repeatedLabels = new Set(
+    servers
+      .map((server) => server.label.trim().toLowerCase())
+      .filter((label, index, all) => all.indexOf(label) !== index),
+  );
+  const serverOptionLabel = (server: { label: string; platform?: string | null }) =>
+    repeatedLabels.has(server.label.trim().toLowerCase()) && isServerPlatform(server.platform)
+      ? `${server.label} (${SERVER_PLATFORM_LABEL[server.platform]})`
+      : server.label;
   const hasNoCategory = initial.some((item) => !item.categoryId && !(item.extraCategoryIds ?? []).length);
 
   const sensors = useSensors(
@@ -311,26 +342,61 @@ export function ProductOrderBoard({
       </div>
 
       {/* Filtros (2026-11-09). */}
-      <div className="mt-[18px] grid grid-cols-1 items-end gap-[12px] sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr_auto]">
+      <div
+        className={cn(
+          "mt-[18px] grid grid-cols-1 items-end gap-[12px] sm:grid-cols-2",
+          platforms.length > 1 ? "xl:grid-cols-[1.4fr_0.9fr_1fr_1fr_1fr_auto]" : "xl:grid-cols-[1.4fr_1fr_1fr_1fr_auto]",
+        )}
+      >
         <Field label="Buscar" htmlFor="ordem-busca" errorId="ordem-busca-erro">
           <input
             id="ordem-busca"
             type="search"
             value={filters.search}
             onChange={(event) => changeFilters({ search: event.target.value })}
-            placeholder="Nome do produto"
+            placeholder="Nome, servidor ou plataforma"
             maxLength={80}
             className={cn(fieldSurface(), "h-[50px] rounded-full")}
           />
         </Field>
+        {platforms.length > 1 ? (
+          <SelectField
+            label="Plataforma"
+            value={filters.platform}
+            onValueChange={(platform: string) =>
+              changeFilters({
+                platform,
+                // Servidor de outra plataforma não sobra escolhido (a lista viraria vazia).
+                // "Sem servidor" também sai: produto sem servidor não tem plataforma.
+                ...(filters.server !== ALL &&
+                platform !== ALL &&
+                serverById.get(filters.server)?.platform !== platform
+                  ? { server: ALL }
+                  : {}),
+              })
+            }
+            options={[
+              { value: ALL, label: "Todas as plataformas" },
+              ...platforms.map((platform) => ({
+                value: platform,
+                label: SERVER_PLATFORM_LABEL[platform],
+                icon: serverIcon(platform),
+              })),
+            ]}
+          />
+        ) : null}
         <SelectField
           label="Servidor"
           value={filters.server}
           onValueChange={(server: string) => changeFilters({ server })}
           options={[
-            { value: ALL, label: "Todos os servidores" },
-            ...servers.map((server) => ({ value: server.id, label: server.label, icon: serverIcon(server.platform) })),
-            ...(hasNoServer ? [{ value: NONE, label: "Sem servidor" }] : []),
+            { value: ALL, label: filters.platform === ALL ? "Todos os servidores" : "Todos desta plataforma" },
+            ...serverOptions.map((server) => ({
+              value: server.id,
+              label: serverOptionLabel(server),
+              icon: serverIcon(server.platform),
+            })),
+            ...(hasNoServer && filters.platform === ALL ? [{ value: NONE, label: "Sem servidor" }] : []),
           ]}
         />
         <SelectField
@@ -372,8 +438,8 @@ export function ProductOrderBoard({
             subcategoria para organizar a ordem própria dela.
           </>
         )}
-        {filtered && (filters.search.trim() || filters.server !== ALL)
-          ? " Busca e servidor só recortam: a ordem muda entre os filtrados e os outros ficam onde estão."
+        {filtered && (filters.search.trim() || filters.server !== ALL || filters.platform !== ALL)
+          ? " Busca, plataforma e servidor só recortam: a ordem muda entre os filtrados e os outros ficam onde estão."
           : ""}
       </p>
 
@@ -452,6 +518,9 @@ function categoryLabel(categories: readonly OrderCategory[], id: string): string
   return parent ? `${parent.label} › ${category.label}` : category.label;
 }
 
+/** O produto do quadro com a plataforma do servidor já resolvida. */
+type TileProduct = OrderableProduct & { platform: string | null };
+
 function SortableTile({
   product,
   position,
@@ -466,7 +535,7 @@ function SortableTile({
   onToggle,
   onMove,
 }: {
-  product: OrderableProduct;
+  product: TileProduct;
   /** Posição REAL na lista aberta (aba ou categoria, 0-based), com ou sem recorte. */
   position: number;
   /** Já tem posição gravada na lista aberta. */
@@ -568,10 +637,17 @@ function SortableTile({
         <p className="line-clamp-2 min-h-[36px] font-poppins text-[13px] leading-[18px] font-semibold text-white">
           {product.name}
         </p>
-        <p className="font-helvetica text-[12px] text-brand-fg-muted">
-          {brl.format(product.priceCents / 100)}
-          {product.serverLabel ? ` · ${product.serverLabel}` : ""}
-        </p>
+        <p className="font-helvetica text-[12px] text-brand-fg-muted">{brl.format(product.priceCents / 100)}</p>
+        {/* Servidor COM o ícone da plataforma (2026-12-04): itens de mesmo nome
+            em servidores/plataformas diferentes se distinguem no card. */}
+        {product.serverLabel ? (
+          <ServerName
+            label={product.serverLabel}
+            platform={product.platform}
+            className="-mt-[4px] font-helvetica text-[12px] font-bold text-white/85"
+            iconClassName="size-[13px]"
+          />
+        ) : null}
       </div>
 
       {/* Caixa de seleção FORA da alça: clicar nela nunca começa arrasto. */}
