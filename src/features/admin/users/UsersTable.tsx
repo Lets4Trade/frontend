@@ -129,7 +129,7 @@ export function UsersTable({
                     userId={user.id}
                     userName={user.name}
                     tier={user.tier}
-                    tierLocked={Boolean(user.tierLocked)}
+                    tierFloor={user.tierFloor ?? null}
                     tierOptions={tierOptions}
                   />
                 ) : (

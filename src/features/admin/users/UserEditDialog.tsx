@@ -250,24 +250,24 @@ export function UserEditDialog({
                   defaultValue={detail.isActive ? "true" : "false"}
                   options={STATUS_OPTIONS.map((option) => ({ ...option }))}
                 />
-                {/* Nível de fidelidade (2026-10-06): escolhido à mão fica
-                    TRAVADO (compras não o mudam); "Automático" volta a seguir
-                    o total gasto. */}
+                {/* Nível de fidelidade: o escolhido à mão é o MÍNIMO da conta
+                    (2026-12-05 — antes travava), e ela continua subindo com as
+                    compras; "Automático" segue só o total gasto. */}
                 <SelectField
                   label="Nível de fidelidade"
                   name="tier"
-                  defaultValue={detail.tierLocked ? detail.tier : TIER_AUTO}
+                  defaultValue={detail.tierFloor ?? TIER_AUTO}
                   options={[
                     {
                       value: TIER_AUTO,
                       // Curto: o campo tem meia largura e cortava "(pelo total gasto…)".
-                      label: detail.tierLocked ? "Automático" : `Automático: ${tierLabel(tierOptions, detail.tier)}`,
+                      label: detail.tierFloor ? "Automático" : `Automático: ${tierLabel(tierOptions, detail.tier)}`,
                     },
-                    ...tierOptions.map((option) => ({ value: option.value, label: `${option.label} (fixo)` })),
+                    ...tierOptions.map((option) => ({ value: option.value, label: `No mínimo ${option.label}` })),
                   ]}
                 />
                 <p className="-mt-[10px] pl-[25px] font-poppins text-[11px] text-brand-fg-subtle sm:col-start-2">
-                  Automático segue o total gasto. Fixo não muda com as compras.
+                  Automático segue o total gasto. &quot;No mínimo&quot; não deixa cair abaixo, e as compras continuam subindo.
                 </p>
               </div>
 
@@ -355,7 +355,7 @@ function ReadOnlyPanel({ detail, tierOptions }: { detail: AdminUserDetail; tierO
     { label: "Idioma", value: detail.language },
     {
       label: "Nível de fidelidade",
-      value: `${tierLabel(tierOptions, detail.tier)}${detail.tierLocked ? " (fixo)" : ""}`,
+      value: `${tierLabel(tierOptions, detail.tier)}${detail.tierFloor ? ` (mínimo ${tierLabel(tierOptions, detail.tierFloor)})` : ""}`,
     },
     { label: "Lets Coins", value: String(detail.letsCoins) },
     { label: "Pontos", value: String(detail.points) },
@@ -399,11 +399,11 @@ function tierLabel(options: readonly TierOption[], tier: string) {
 
 /**
  * O nível a mandar, ou `null` quando nada mudou. Mudou = de automático para um
- * nível fixo, de um fixo para outro, ou de fixo de volta ao automático.
+ * mínimo, de um mínimo para outro, ou de mínimo de volta ao automático.
  */
 function tierChoice(data: FormData, detail: AdminUserDetail): string | null {
   const chosen = String(data.get("tier") ?? "");
   if (!chosen) return null;
-  const current = detail.tierLocked ? detail.tier : TIER_AUTO;
+  const current = detail.tierFloor ?? TIER_AUTO;
   return chosen === current ? null : chosen;
 }

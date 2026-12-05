@@ -43,8 +43,8 @@ export type AdminUser = {
   createdAt: string;
   /** Nível de fidelidade (2026-12-05): a coluna troca direto na lista. Ausente em API antiga. */
   tier?: string;
-  /** Fixo à mão (não segue o total gasto). Ausente = falso. */
-  tierLocked?: boolean;
+  /** Nível MÍNIMO dado no painel (2026-12-05); o `tier` sobe acima dele. Ausente = automático. */
+  tierFloor?: string | null;
 };
 
 /**
@@ -73,8 +73,11 @@ export type AdminUserDetail = {
   mfaEnabled: boolean;
   hasGoogle: boolean;
   tier: string;
-  /** Nível definido à mão no painel (não segue o total gasto). Ausente = falso. */
-  tierLocked?: boolean;
+  /**
+   * Nível MÍNIMO dado no painel (2026-12-05; antes era uma trava que congelava
+   * o nível). O `tier` é o maior entre ele e o total gasto. Ausente = automático.
+   */
+  tierFloor?: string | null;
   letsCoins: number;
   points: number;
   /** Dinheiro sempre em CENTAVOS inteiros na API. */

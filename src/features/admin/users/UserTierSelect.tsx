@@ -12,24 +12,26 @@ import { TIER_AUTO, type TierOption } from "./types";
  * trocar o nível clicando, sem abrir a ficha de cada um).
  *
  * As mesmas opções do campo do modal: "Automático" segue o total gasto (e
- * mostra o nível de hoje); um nível escolhido fica FIXO. Escolher já grava —
+ * mostra o nível de hoje); um nível escolhido é o MÍNIMO — a conta continua
+ * subindo com as compras e só não cai abaixo dele (2026-12-05). Escolher já grava —
  * a lista mostra o novo valor na hora e volta ao anterior se a gravação falhar.
  */
 export function UserTierSelect({
   userId,
   userName,
   tier,
-  tierLocked,
+  tierFloor,
   tierOptions,
 }: {
   userId: string;
   userName: string;
   tier: string;
-  tierLocked: boolean;
+  /** Mínimo dado no painel; `null` = automático. */
+  tierFloor: string | null;
   tierOptions: TierOption[];
 }) {
   const router = useRouter();
-  const saved = tierLocked ? tier : TIER_AUTO;
+  const saved = tierFloor ?? TIER_AUTO;
   const [value, setValue] = useState(saved);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -41,7 +43,8 @@ export function UserTierSelect({
     setValue(saved);
   }
 
-  const currentLabel = tierOptions.find((option) => option.value === tier)?.label ?? tier;
+  const labelOf = (value: string) => tierOptions.find((option) => option.value === value)?.label ?? value;
+  const currentLabel = labelOf(tier);
 
   function change(next: string) {
     if (next === value) return;
@@ -71,12 +74,20 @@ export function UserTierSelect({
         disabled={pending}
         onValueChange={change}
         options={[
-          // Automático mostra o nível de hoje; depois de fixar, só "Automático"
+          // Automático mostra o nível de hoje; com mínimo, só "Automático"
           // (o nível que ele daria só se sabe depois de gravar).
-          { value: TIER_AUTO, label: tierLocked ? "Automático" : `Auto: ${currentLabel}` },
-          ...tierOptions.map((option) => ({ value: option.value, label: `${option.label} (fixo)` })),
+          { value: TIER_AUTO, label: tierFloor ? "Automático" : `Auto: ${currentLabel}` },
+          ...tierOptions.map((option) => ({
+            value: option.value,
+            // O mínimo escolhido mostra também o nível de HOJE quando a conta
+            // já subiu acima dele: "Ouro (mín. Prata)".
+            label:
+              option.value === tierFloor && tier !== tierFloor
+                ? `${currentLabel} (mín. ${option.label})`
+                : `Mín. ${option.label}`,
+          })),
         ]}
-        className="h-[30px] w-[170px] pr-[10px] pl-[14px] font-helvetica text-[14px]"
+        className="h-[30px] w-[185px] pr-[10px] pl-[14px] font-helvetica text-[14px]"
       />
       {error ? (
         <span role="alert" className="truncate font-helvetica text-[11px] text-red-9">
