@@ -1,13 +1,17 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   consentModeOf,
   googleTagIds,
+  configuredTagIds,
   googleTagManagerId,
   initGoogleTag,
+  isWhatsappHref,
   purchaseConversion,
   resetGoogleTagForTests,
   trackPurchase,
+  trackWhatsappClick,
   updateGoogleConsent,
+  whatsappConversion,
 } from "./gtag";
 
 type W = Window & { dataLayer?: unknown[]; gtag?: unknown };
@@ -31,6 +35,40 @@ describe("googleTagManagerId", () => {
     expect(googleTagManagerId("GTM-1\"><script>")).toBeNull();
     expect(googleTagManagerId("AW-123456789")).toBeNull();
     expect(googleTagManagerId(undefined)).toBeNull();
+  });
+});
+
+describe("WhatsApp", () => {
+  it("reconhece os links do WhatsApp e só eles", () => {
+    expect(isWhatsappHref("https://wa.me/5511912345678?text=oi")).toBe(true);
+    expect(isWhatsappHref("https://api.whatsapp.com/send?phone=5511")).toBe(true);
+    expect(isWhatsappHref("whatsapp://send?phone=5511")).toBe(true);
+    expect(isWhatsappHref("https://wa.me.evil.com/55")).toBe(false);
+    expect(isWhatsappHref("/jogos")).toBe(false);
+    expect(isWhatsappHref("javascript:alert(1)")).toBe(false);
+    expect(isWhatsappHref(null)).toBe(false);
+  });
+
+  it("a conta da conversão entra no config sem repetir", () => {
+    expect(configuredTagIds(["AW-10969880523"], ["AW-16966090420/LuhICPulkL4aELT9h5o_", null])).toEqual([
+      "AW-10969880523",
+      "AW-16966090420",
+    ]);
+    expect(configuredTagIds(["AW-16966090420"], ["AW-16966090420/LuhICPulkL4aELT9h5o_"])).toEqual(["AW-16966090420"]);
+  });
+
+  it("clique manda a conversão configurada", () => {
+    expect(whatsappConversion("AW-16966090420/LuhICPulkL4aELT9h5o_")).toBe("AW-16966090420/LuhICPulkL4aELT9h5o_");
+    vi.stubEnv("NEXT_PUBLIC_GOOGLE_ADS_WHATSAPP", "AW-16966090420/LuhICPulkL4aELT9h5o_");
+    initGoogleTag(["AW-16966090420"], { measurement: false, media: false, marketing: true });
+    trackWhatsappClick();
+    expect(calls()).toContainEqual(["event", "conversion", { send_to: "AW-16966090420/LuhICPulkL4aELT9h5o_" }]);
+    vi.unstubAllEnvs();
+  });
+
+  it("sem consentimento (sem gtag), o clique não vai a lugar nenhum", () => {
+    trackWhatsappClick();
+    expect(w.dataLayer).toBeUndefined();
   });
 });
 

@@ -8,6 +8,10 @@ import type { ConsentChoices } from "./consent";
  * `NEXT_PUBLIC_GOOGLE_TAG_IDS` = IDs separados por vírgula (`AW-123,G-ABC`).
  * `NEXT_PUBLIC_GOOGLE_ADS_PURCHASE` = "rótulo" da conversão de compra no Ads
  * (`AW-123/AbCdEf`).
+ * `NEXT_PUBLIC_GOOGLE_ADS_WHATSAPP` = conversão "Clicou no Botão de WhatsApp"
+ * (`AW-123/AbCdEf`, 2026-12-05): dispara no clique de qualquer link do WhatsApp.
+ * A conta (`AW-123`) de cada conversão entra sozinha no `config` — não precisa
+ * repetir em `NEXT_PUBLIC_GOOGLE_TAG_IDS`.
  * `NEXT_PUBLIC_GTM_ID` = contêiner do Tag Manager (`GTM-ABC123`).
  * Todos vazios → nada do Google carrega e a CSP não abre.
  *
@@ -53,6 +57,32 @@ export function purchaseConversion(raw = process.env.NEXT_PUBLIC_GOOGLE_ADS_PURC
 export function googleTagManagerId(raw = process.env.NEXT_PUBLIC_GTM_ID): string | null {
   const value = (raw ?? "").trim().toUpperCase();
   return GTM_PATTERN.test(value) ? value : null;
+}
+
+export function whatsappConversion(raw = process.env.NEXT_PUBLIC_GOOGLE_ADS_WHATSAPP): string | null {
+  return purchaseConversion(raw);
+}
+
+/** IDs do `config`: os listados + a conta de cada conversão, sem repetir. */
+export function configuredTagIds(
+  ids = googleTagIds(),
+  conversions: (string | null)[] = [purchaseConversion(), whatsappConversion()],
+): string[] {
+  const accounts = conversions.filter((c): c is string => !!c).map((c) => c.split("/")[0]);
+  return [...new Set([...ids, ...accounts])];
+}
+
+/** Link que abre o WhatsApp: `wa.me`, `api.whatsapp.com`, `web.whatsapp.com`, `whatsapp://`. */
+export function isWhatsappHref(href: string | null | undefined): boolean {
+  if (!href) return false;
+  try {
+    const url = new URL(href, "https://x.invalid");
+    if (url.protocol === "whatsapp:") return true;
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    return url.hostname === "wa.me" || url.hostname === "api.whatsapp.com" || url.hostname === "web.whatsapp.com";
+  } catch {
+    return false;
+  }
 }
 
 type ConsentState = "granted" | "denied";
@@ -128,6 +158,19 @@ export function trackPurchase({ id, amountCents }: { id: string; amountCents: nu
     w.dataLayer!.push({ ecommerce: null });
     w.dataLayer!.push({ event: "purchase", ecommerce: { transaction_id: id, value, currency: "BRL" } });
   }
+}
+
+/**
+ * Clique num link do WhatsApp → conversão "Clicou no Botão de WhatsApp" (Ads).
+ * Sem gtag carregado (sem ID ou sem consentimento) não faz nada. Cada clique
+ * conta; "uma por clique do anúncio" é escolha da conversão, lá no Ads.
+ */
+export function trackWhatsappClick(): void {
+  const w = window as GtagWindow;
+  if (!w.gtag) return;
+  const conversion = whatsappConversion();
+  if (conversion) w.gtag("event", "conversion", { send_to: conversion });
+  if (gtmStarted) w.dataLayer!.push({ event: "whatsapp_click" });
 }
 
 /** Só para testes: o GTM "iniciado" vive no módulo. */

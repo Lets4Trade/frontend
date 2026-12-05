@@ -69,9 +69,12 @@ const THREE_DS_SCRIPT_SOURCES = [
  * visualização (Tag Assistant). Tag de OUTRA empresa posta dentro do GTM
  * (Meta, Hotjar, TikTok…) continua bloqueada até o domínio dela entrar aqui.
  */
-const GOOGLE_TAG =
-  (process.env.NEXT_PUBLIC_GOOGLE_TAG_IDS ?? "").trim() !== "" ||
-  (process.env.NEXT_PUBLIC_GTM_ID ?? "").trim() !== "";
+const GOOGLE_TAG = [
+  process.env.NEXT_PUBLIC_GOOGLE_TAG_IDS,
+  process.env.NEXT_PUBLIC_GOOGLE_ADS_PURCHASE,
+  process.env.NEXT_PUBLIC_GOOGLE_ADS_WHATSAPP,
+  process.env.NEXT_PUBLIC_GTM_ID,
+].some((value) => (value ?? "").trim() !== "");
 const GTM = (process.env.NEXT_PUBLIC_GTM_ID ?? "").trim() !== "";
 const GOOGLE_SCRIPT = GOOGLE_TAG
   ? [

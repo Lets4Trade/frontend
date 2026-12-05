@@ -3,10 +3,17 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { googleTagIds, googleTagManagerId, initGoogleTag, updateGoogleConsent } from "./gtag";
+import {
+  configuredTagIds,
+  googleTagManagerId,
+  initGoogleTag,
+  isWhatsappHref,
+  trackWhatsappClick,
+  updateGoogleConsent,
+} from "./gtag";
 import { useConsent } from "./useConsent";
 
-const IDS = googleTagIds();
+const IDS = configuredTagIds();
 const GTM_ID = googleTagManagerId();
 const CONFIGURED = IDS.length > 0 || GTM_ID !== null;
 
@@ -42,6 +49,25 @@ export function GoogleTag() {
     // `choices` é derivado de `consent` (mesma referência enquanto o cookie não muda).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consent, allowed, hidden]);
+
+  // Conversão do WhatsApp: um ouvinte só, na captura, para todo link do
+  // WhatsApp do site (card "Consulte aqui", bolha de contato, checkout, blocos
+  // das páginas) — botão novo já entra sem lembrar de ligar nada. Clique do
+  // meio (`auxclick`) também abre o WhatsApp, então também conta.
+  useEffect(() => {
+    if (!CONFIGURED || hidden) return;
+    const onClick = (event: MouseEvent) => {
+      if (event.type === "auxclick" && event.button !== 1) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link && isWhatsappHref(link.getAttribute("href"))) trackWhatsappClick();
+    };
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("auxclick", onClick, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("auxclick", onClick, true);
+    };
+  }, [hidden]);
 
   // Tirar o <Script> da árvore não descarrega nada; `next/script` também não
   // baixa duas vezes o mesmo `id`.
