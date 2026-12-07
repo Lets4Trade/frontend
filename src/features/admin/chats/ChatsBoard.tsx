@@ -17,6 +17,8 @@ import { replyAsStaff, sendStaffImage, staffChatImageUrl, updateConversation } f
 import { ChatOrderSummary, type ChatOrderControls } from "./ChatOrderSummary";
 import { refreshChatUnread } from "./chatUnread";
 import { CustomerNotesPanel } from "./CustomerNotesPanel";
+import type { QuickReply } from "./quickReplies";
+import { useQuickReplyPicker } from "./QuickReplyMenu";
 import type { ChatOrder, StaffConversation, StaffConversationDetail, StaffMessage } from "./types";
 
 const UNASSIGNED = "sem-atendente";
@@ -43,7 +45,10 @@ export function ChatsBoard({
   currentStaffId,
   canOpenUsers = false,
   orderControls,
+  quickReplies = [],
 }: {
+  /** Mensagens rápidas do campo de resposta ("/obg", 2026-12-07). */
+  quickReplies?: QuickReply[];
   /** A lista com os mesmos filtros e SEM conversa aberta — o "← Conversas" do celular. */
   listHref?: string;
   /** Situação + comprovantes de entrega no quadro do pedido (2026-10-28). */
@@ -225,6 +230,7 @@ export function ChatsBoard({
           currentStaffId={currentStaffId}
           canOpenUsers={canOpenUsers}
           orderControls={orderControls}
+          quickReplies={quickReplies}
           backHref={listHref}
           onSent={(summary, message) => {
             setConversation(summary);
@@ -251,10 +257,12 @@ function ConversationPane({
   currentStaffId,
   canOpenUsers,
   orderControls,
+  quickReplies,
   backHref,
   onSent,
   onUpdated,
 }: {
+  quickReplies: QuickReply[];
   backHref: string;
   canOpenUsers: boolean;
   orderControls: ChatOrderControls;
@@ -270,6 +278,8 @@ function ConversationPane({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState("");
+  // "/obg" → texto pronto (2026-12-07): a lista abre acima do campo.
+  const quick = useQuickReplyPicker(quickReplies, draft, setDraft);
   const [busy, setBusy] = useState(false);
   // Imagem anexada ou colada com Ctrl+V (2026-12-01).
   const image = useChatImageDraft();
@@ -443,11 +453,19 @@ function ConversationPane({
             ) : null}
             <div className="flex items-end gap-[10px] lg:gap-[12px]">
             <AttachImageButton onPick={image.pick} disabled={busy} className="size-[50px] border border-brand-border" />
+            <div className="relative flex min-w-0 flex-1">
+            {quick.menu}
             <textarea
+              {...quick.inputProps}
               value={draft}
-              onChange={(event) => setDraft(event.currentTarget.value)}
+              onChange={(event) => {
+                setDraft(event.currentTarget.value);
+                quick.onTyped(event.currentTarget);
+              }}
               onPaste={image.onPaste}
               onKeyDown={(event) => {
+                // Lista do "/" aberta: Enter/Tab escolhem a mensagem, não enviam.
+                if (quick.handleKey(event)) return;
                 // Enter envia; Shift+Enter quebra linha — o comportamento de todo chat.
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
@@ -463,10 +481,13 @@ function ConversationPane({
                   ? "Legenda (opcional) — Enter envia"
                   : closed
                     ? "Responder reabre a conversa"
-                    : "Responder como suporte (Enter envia · Ctrl+V cola imagem)"
+                    : quickReplies.length > 0
+                      ? "Responder como suporte (Enter envia · / mensagens rápidas · Ctrl+V cola imagem)"
+                      : "Responder como suporte (Enter envia · Ctrl+V cola imagem)"
               }
               className="min-h-[50px] min-w-0 flex-1 resize-none rounded-[16px] border border-brand-border bg-[image:var(--brand-surface-fill)] px-[14px] py-[12px] font-poppins text-[15px] lg:px-[20px] text-white outline-none placeholder:text-white/50 focus-visible:border-brand-orange disabled:opacity-60"
             />
+            </div>
             <button
               type="submit"
               disabled={busy || (draft.trim() === "" && !image.file)}

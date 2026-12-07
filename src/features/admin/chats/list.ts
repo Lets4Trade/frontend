@@ -1,6 +1,7 @@
 import { toPurchase, type ApiPurchase } from "@/features/orders/ordersService";
 import { statusPill, trackNote } from "@/features/orders/PurchaseCard";
 import { apiGet } from "@/lib/serverApi";
+import type { QuickReply } from "./quickReplies";
 import type {
   ChatOrder,
   ChatsQuery,
@@ -79,4 +80,21 @@ export async function getChatOrder(reference: string | null | undefined): Promis
     note: trackNote(purchase),
     admin: { id: match.id, status: match.status, deliveryStatus: match.deliveryStatus ?? null },
   };
+}
+
+/**
+ * Mensagens rápidas do campo de resposta (2026-12-07). Falha → lista vazia: o
+ * chat funciona sem atalho, e não vale derrubar a tela por isso.
+ */
+export async function getQuickReplies(): Promise<QuickReply[]> {
+  const result = await apiGet<{ items?: unknown }>("/admin/support/quick-replies");
+  const items = result.ok && Array.isArray(result.data?.items) ? result.data.items : [];
+  return items.filter(
+    (item): item is QuickReply =>
+      typeof item === "object" &&
+      item !== null &&
+      typeof (item as QuickReply).id === "string" &&
+      typeof (item as QuickReply).shortcut === "string" &&
+      typeof (item as QuickReply).body === "string",
+  );
 }

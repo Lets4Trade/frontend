@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Pagination } from "@/components/ui/Pagination";
 import { AdminSearchBox, FilterMenu } from "@/features/admin/AdminFilters";
 import { ChatsBoard } from "@/features/admin/chats/ChatsBoard";
-import { getChatOrder, getStaffConversation, getStaffConversations } from "@/features/admin/chats/list";
+import { getChatOrder, getQuickReplies, getStaffConversation, getStaffConversations } from "@/features/admin/chats/list";
+import { QuickReplyManager } from "@/features/admin/chats/QuickReplyManager";
 import {
   CHAT_PARAM,
   QUEUES,
@@ -36,12 +37,13 @@ type PageProps = {
 export default async function AdminChatsPage({ searchParams }: PageProps) {
   await requirePanelArea("support");
   // Nome do cliente → ficha em Usuários: só quem vê Usuários (ADMIN).
-  const canOpenUsers = canAccess(await getSessionRole(), "users");
+  const role = await getSessionRole();
+  const canOpenUsers = canAccess(role, "users");
   const query = parseChatsQuery(await searchParams);
 
   // O pedido depende da conversa (é ela que diz a referência): encadeado só
   // nesse ramo, para as outras leituras seguirem em paralelo.
-  const [page, [detail, order], attendants, staffId, statuses] = await Promise.all([
+  const [page, [detail, order], attendants, staffId, statuses, quickReplies] = await Promise.all([
     getStaffConversations(query),
     getStaffConversation(query.conversation).then(
       async (found) => [found, await getChatOrder(found?.conversation.orderReference)] as const,
@@ -51,6 +53,8 @@ export default async function AdminChatsPage({ searchParams }: PageProps) {
     // Para o select de situação do quadro do pedido (2026-10-28). Em paralelo:
     // esperar o pedido para decidir somaria a latência da cadeia conversa → pedido.
     getDeliveryStatuses(),
+    // Mensagens rápidas (2026-12-07): o "/" do campo de resposta.
+    getQuickReplies(),
   ]);
 
   const pageCount = Math.max(1, Math.ceil(page.total / page.limit));
@@ -87,6 +91,8 @@ export default async function AdminChatsPage({ searchParams }: PageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-[20px]">
+          {/* Só o ADMIN edita; o atendente abre para consultar os atalhos. */}
+          <QuickReplyManager replies={quickReplies} canEdit={role === "ADMIN"} />
           <FilterMenu
             key={`situacao-${filterKey}`}
             width={230}
@@ -122,6 +128,7 @@ export default async function AdminChatsPage({ searchParams }: PageProps) {
           currentStaffId={staffId}
           canOpenUsers={canOpenUsers}
           orderControls={{ statuses, apiOrigin: backendOrigin() }}
+          quickReplies={quickReplies}
         />
       </div>
 

@@ -102,6 +102,15 @@ export function HeroBannerSlides({
         </div>
       )}
 
+      {/* Borda dos cards da direita (2026-12-07, pedido do usuário). Moldura
+          POR CIMA da arte, sem pegar clique: borda na própria imagem encolheria
+          a arte em 2px e mudaria o recorte. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-0 left-0 rounded-[30px] border border-white/10"
+        style={{ width: HERO_BANNER_WIDTH, height: HERO_UPLOAD_HEIGHT }}
+      />
+
       {/* Indicadores: barras de 40×3 a cada 50px, como no arquivo. Sem lista,
           as três do desenho; com lista, uma por arte. */}
       {/* Centradas sob o banner (2026-11-18, pedido do usuário). */}

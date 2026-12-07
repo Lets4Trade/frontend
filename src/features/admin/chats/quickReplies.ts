@@ -1,0 +1,64 @@
+/**
+ * Mensagens rápidas do chat da equipe (2026-12-07, pedido do usuário: "igual no
+ * WhatsApp, o admin configura /obg e quando o atendente digita sai 'Obrigado
+ * por contar conosco'"). Módulo PURO: o campo de resposta usa para achar o
+ * "/atalho" que está sendo digitado e trocar pelo texto.
+ *
+ * O texto entra NO CAMPO, não é enviado sozinho: o atendente ainda revisa e
+ * aperta Enter — igual ao WhatsApp Business.
+ */
+
+export type QuickReply = { id: string; shortcut: string; body: string };
+
+/** Espelha `quick-replies.rules.ts` do backend. */
+export const QUICK_REPLY_SHORTCUT = /^[a-z0-9_-]{1,30}$/;
+export const MAX_QUICK_REPLY_BODY = 2000;
+
+/** "  /OBG " → "obg": a barra é de quem digita, não do atalho. */
+export function normalizeShortcut(value: string): string {
+  return value.trim().replace(/^\/+/, "").toLowerCase();
+}
+
+/** O "/atalho" sob o cursor: começo do texto ou depois de espaço/quebra. */
+export type SlashToken = { start: number; end: number; query: string };
+
+export function slashToken(text: string, caret: number): SlashToken | null {
+  if (caret < 1 || caret > text.length) return null;
+  let start = caret;
+  while (start > 0 && !/\s/.test(text[start - 1])) start -= 1;
+  const word = text.slice(start, caret);
+  if (!word.startsWith("/")) return null;
+  const query = word.slice(1).toLowerCase();
+  if (!/^[a-z0-9_-]*$/.test(query)) return null;
+  // Até o fim da palavra: com o cursor no meio de "/ob|g", trocar a palavra inteira.
+  let end = caret;
+  while (end < text.length && !/\s/.test(text[end])) end += 1;
+  return { start, end, query };
+}
+
+/**
+ * As que servem para o que foi digitado: atalho igual primeiro, depois os que
+ * começam com ele, depois os que o contêm (no atalho ou no texto).
+ */
+export function matchQuickReplies(replies: readonly QuickReply[], query: string): QuickReply[] {
+  const q = query.toLowerCase();
+  if (!q) return [...replies];
+  const rank = (reply: QuickReply) => {
+    if (reply.shortcut === q) return 0;
+    if (reply.shortcut.startsWith(q)) return 1;
+    if (reply.shortcut.includes(q)) return 2;
+    if (reply.body.toLowerCase().includes(q)) return 3;
+    return 4;
+  };
+  return replies
+    .map((reply) => ({ reply, rank: rank(reply) }))
+    .filter((entry) => entry.rank < 4)
+    .sort((a, b) => a.rank - b.rank || a.reply.shortcut.localeCompare(b.reply.shortcut))
+    .map((entry) => entry.reply);
+}
+
+/** Troca o "/atalho" pelo texto; devolve o texto novo e onde fica o cursor. */
+export function applyQuickReply(text: string, token: SlashToken, body: string): { text: string; caret: number } {
+  const next = text.slice(0, token.start) + body + text.slice(token.end);
+  return { text: next, caret: token.start + body.length };
+}

@@ -16,11 +16,20 @@ export const MAX_DISCOUNT_PERCENT = 90;
  * sempre foi (o card mostra "R$ 9,49", não "R$ 9,4905"). Preço com fração de
  * centavo (2026-11-09, até 4 casas em reais) → mantém essa precisão: arredondar
  * R$ 0,035 para o centavo apagaria o próprio motivo da fração.
+ *
+ * Preço cheio ABAIXO de R$ 1 (2026-12-07, Orbe Divino a R$ 0,19 com 2% não
+ * descontava nada): o desconto de um centavo barato é fração de centavo
+ * (0,19 × 2% = 0,0038), e arredondar a unidade para o centavo apagava o
+ * desconto inteiro — 269 unidades saíam pelo preço cheio. Ali vale a mesma
+ * precisão da fração (o total do pedido arredonda para baixo no fim).
  */
 export function discountedCents(listCents: number, percent: number): number {
   if (!(percent > 0)) return listCents;
   if (Number.isInteger(listCents)) {
-    return Math.max(1, Math.round((listCents * (100 - percent)) / 100));
+    if (listCents >= 100) return Math.max(1, Math.round((listCents * (100 - percent)) / 100));
+    // Abaixo de R$ 1: centavos × (100 − %) já é inteiro em centésimos de centavo.
+    // Nunca abaixo de 1 centavo (uma unidade não pode custar R$ 0,00).
+    return Math.max(1, (listCents * (100 - percent)) / 100);
   }
   const points = Math.round(listCents * 100);
   return Math.max(1, Math.round((points * (100 - percent)) / 100)) / 100;
