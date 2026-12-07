@@ -4,6 +4,7 @@ import {
   isPriceCents,
   lineTotalCents,
   MAX_PRICE_CENTS,
+  orderAddonCharges,
   priceCentsToPoints,
   pricingSchema,
   quantityDiscountPercent,
@@ -443,5 +444,74 @@ describe("serviços: título, limite e subserviços (2026-11-09)", () => {
     expect(pricingSchema.safeParse(negative).success).toBe(false);
     expect(pricingSchema.safeParse({ mode: "FIXED", maxAddons: 0 }).success).toBe(false);
     expect(pricingSchema.safeParse({ mode: "FIXED", maxAddons: 21 }).success).toBe(false);
+  });
+});
+
+
+describe("adicional sobre o PEDIDO TODO (2026-12-07)", () => {
+  const SERVICE: Pricing = {
+    mode: "FIXED",
+    maxUnits: 3,
+    addons: [
+      { id: "prio", label: "Prioridade", kind: "PERCENT", value: 10, scope: "ORDER", extraHours: -2 },
+      { id: "stream", label: "Stream", kind: "FIXED", value: 1000, scope: "ORDER" },
+      { id: "item", label: "Jogar junto", kind: "PERCENT", value: 20 },
+    ],
+  };
+
+  it("fica fora do total da unidade, mas entra na escolha e no resumo", () => {
+    const result = quote(5000, SERVICE, { addonIds: ["prio", "stream", "item"] });
+    if (!result.ok) throw new Error("o quote recusou");
+    expect(result.totalCents).toBe(6000);
+    expect(result.selection.addonIds).toEqual(["prio", "stream", "item"]);
+    expect(result.summary).toBe("Prioridade, Stream, Jogar junto");
+    expect(result.orderAddons).toEqual([
+      { label: "Prioridade", kind: "PERCENT", value: 10, extraHours: -2 },
+      { label: "Stream", kind: "FIXED", value: 1000 },
+    ]);
+  });
+
+  it("sem adicional do pedido, o resultado não ganha o campo", () => {
+    const result = quote(5000, SERVICE, { addonIds: ["item"] });
+    expect(result.ok && "orderAddons" in result).toBe(false);
+  });
+
+  it("percentual sobre a soma de TODAS as linhas; fixo uma vez", () => {
+    const charges = orderAddonCharges([
+      { cents: 10000, orderAddons: [{ label: "Prioridade", kind: "PERCENT", value: 10 }, { label: "Stream", kind: "FIXED", value: 1000 }] },
+      { cents: 2490 },
+    ]);
+    expect(charges[0]).toEqual({
+      cents: 1249 + 1000,
+      hours: 0,
+      lines: [
+        { label: "Prioridade (10% do pedido)", cents: 1249 },
+        { label: "Stream (pedido)", cents: 1000 },
+      ],
+    });
+    expect(charges[1]).toEqual({ cents: 0, hours: 0, lines: [] });
+  });
+
+  it("dois serviços com adicional do pedido: cada um sobre a mesma base", () => {
+    const prio = [{ label: "Prioridade", kind: "PERCENT" as const, value: 10 }];
+    const charges = orderAddonCharges([
+      { cents: 1000, orderAddons: prio },
+      { cents: 1000, orderAddons: prio },
+    ]);
+    expect(charges.map((charge) => charge.cents)).toEqual([200, 200]);
+  });
+
+  it("não aceita desconto no pedido todo", () => {
+    const negative = { mode: "FIXED", addons: [{ id: "x", label: "X", kind: "PERCENT", value: -10, scope: "ORDER" }] };
+    expect(pricingSchema.safeParse(negative).success).toBe(false);
+    const child = {
+      mode: "FIXED",
+      addons: [
+        { id: "g", label: "G", kind: "FIXED", value: 0, children: [{ id: "c", label: "C", kind: "PERCENT", value: -5, scope: "ORDER" }] },
+      ],
+    };
+    expect(pricingSchema.safeParse(child).success).toBe(false);
+    const ok = { mode: "FIXED", addons: [{ id: "x", label: "X", kind: "PERCENT", value: -10, scope: "ITEM" }] };
+    expect(pricingSchema.safeParse(ok).success).toBe(true);
   });
 });

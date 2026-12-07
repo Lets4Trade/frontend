@@ -1,5 +1,5 @@
 import type { CartItem } from "./store";
-import { lineTotalCents } from "@/features/pricing/quote";
+import { cartLineCents } from "./lineCents";
 
 /**
  * Quanto de cashback o carrinho rende (2026-10-09, pedido do usuário).
@@ -14,14 +14,14 @@ import { lineTotalCents } from "@/features/pricing/quote";
  * naquele dia, e sobre o valor pago (Lets Coins usadas no checkout abatem).
  */
 export function estimateCashback(
-  items: readonly Pick<CartItem, "unitPriceCents" | "quantity">[],
+  items: readonly Pick<CartItem, "unitPriceCents" | "quantity" | "orderAddons">[],
   cashbackBps: number,
   coinCents = 1,
 ): { coins: number; cents: number } {
   if (cashbackBps <= 0 || coinCents <= 0) return { coins: 0, cents: 0 };
   let coins = 0;
-  for (const item of items) {
-    const line = lineTotalCents(item.unitPriceCents, item.quantity);
+  // Com o adicional do pedido todo na linha que o tem (2026-12-07).
+  for (const line of cartLineCents(items)) {
     if (line <= 0) continue;
     coins += Math.floor(Math.floor((line * cashbackBps) / 10_000) / coinCents);
   }

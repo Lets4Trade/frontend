@@ -1,6 +1,6 @@
 import { formatQuantity } from "@/features/game/configurator";
 import { giftFor, MAX_GIFT_LABEL, MAX_GIFT_TOTAL, type GiftResult, type GiftRule } from "@/features/pricing/gift";
-import { lineTotalCents } from "@/features/pricing/quote";
+import { cartLineCents, type PricedLine } from "@/features/cart/lineCents";
 
 /**
  * Brinde POR SERVIDOR (2026-11-23; era por jogo desde 2026-10-12) — a parte
@@ -37,9 +37,7 @@ type GiftCartLine = {
    * e o backend, que sabe o servidor de cada produto, decide no fechamento.
    */
   serverSlug?: string;
-  unitPriceCents: number;
-  quantity: number;
-};
+} & PricedLine;
 
 /** O brinde de UM servidor do carrinho. */
 export type CartGift = {
@@ -133,12 +131,13 @@ export function cartGifts(
 ): CartGift[] {
   if (rules.length === 0 || items.length === 0) return [];
   const groups = new Map<string, { rule: PublicGift; paid: number }>();
+  const lineCents = cartLineCents(items);
 
   items.forEach((item, index) => {
     const rule = ruleFor(item, rules);
     if (!rule) return;
     const key = `${rule.gameSlug}/${rule.serverSlug}`;
-    const line = Math.max(0, lineTotalCents(item.unitPriceCents, item.quantity) - (discountCents[index] ?? 0));
+    const line = Math.max(0, lineCents[index] - (discountCents[index] ?? 0));
     const group = groups.get(key) ?? { rule, paid: 0 };
     group.paid += line;
     groups.set(key, group);

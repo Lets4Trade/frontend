@@ -1,7 +1,14 @@
 "use client";
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { addonsTitle, MAX_ADDON_CHOICES, MAX_SERVICE_TOTAL_CENTS, quote, type Selection } from "@/features/pricing/quote";
+import {
+  addonsTitle,
+  MAX_ADDON_CHOICES,
+  MAX_SERVICE_TOTAL_CENTS,
+  orderAddonCharges,
+  quote,
+  type Selection,
+} from "@/features/pricing/quote";
 import { cn } from "@/lib/cn";
 import {
   PRICING_MODES,
@@ -306,8 +313,8 @@ function AddonsTable({
       </div>
       <Table
         title="Serviços / adicionais (opcional)"
-        hint="O cliente marca os que quiser, até o máximo acima. Percentual incide sobre o serviço (não sobre outros adicionais). O id é gerado do nome e não muda depois de salvo. A loja mostra na ordem desta lista: use ↑ ↓ para ordenar. Serviço com subserviços vira um TÍTULO de grupo na loja: sem caixinha e sem preço, com os subserviços sempre abertos embaixo (cada um com limite próprio)."
-        headers={["Nome", "Tipo", "Valor", "Horas a mais", "Id", "Subserviços", ""]}
+        hint="O cliente marca os que quiser, até o máximo acima. Percentual incide sobre o serviço (não sobre outros adicionais). Em “Vale para”, “Pedido todo” incide sobre o carrinho inteiro e é cobrado uma vez (não por unidade); não pode ser desconto. O id é gerado do nome e não muda depois de salvo. A loja mostra na ordem desta lista: use ↑ ↓ para ordenar. Serviço com subserviços vira um TÍTULO de grupo na loja: sem caixinha e sem preço, com os subserviços sempre abertos embaixo (cada um com limite próprio)."
+        headers={["Nome", "Tipo", "Valor", "Vale para", "Horas a mais", "Id", "Subserviços", ""]}
         addLabel="+ Adicionar serviço"
         canAdd={draft.addons.length < MAX_ADDON_CHOICES}
         onAdd={() => setAddons([...draft.addons, emptyAddon()])}
@@ -327,10 +334,11 @@ function AddonsTable({
             ? [
                 <GroupNote key="kind">Título</GroupNote>,
                 <GroupNote key="value">Sem preço</GroupNote>,
+                <GroupNote key="scope">—</GroupNote>,
                 <GroupNote key="hours">—</GroupNote>,
               ]
-            : cells.slice(1, 4)),
-          cells[4],
+            : cells.slice(1, 5)),
+          cells[5],
           <button
             key="children"
             type="button"
@@ -349,7 +357,7 @@ function AddonsTable({
               ? "+ Subserviços"
               : `Subserviços (${addon.children.length}) ${open.has(addon.key) ? "▴" : "▾"}`}
           </button>,
-          cells[5],
+          cells[6],
           ];
         })}
         details={draft.addons.map((addon, index) =>
@@ -408,7 +416,7 @@ function ChildAddons({
       <Table
         title={`Subserviços de “${name}”`}
         hint={`Na loja, “${name}” vira o título do grupo (sem caixinha e sem preço) e estes subserviços aparecem sempre abertos embaixo, para o cliente marcar.`}
-        headers={["Nome", "Tipo", "Valor", "Horas a mais", "Id", ""]}
+        headers={["Nome", "Tipo", "Valor", "Vale para", "Horas a mais", "Id", ""]}
         addLabel="+ Adicionar subserviço"
         canAdd={parent.children.length < MAX_ADDON_CHOICES}
         onAdd={() => setChildren([...parent.children, emptyAddon()])}
@@ -428,7 +436,7 @@ function ChildAddons({
   );
 }
 
-/** As células de uma linha de serviço ou subserviço (nome, tipo, valor, horas, id, ações). */
+/** As células de uma linha de serviço ou subserviço (nome, tipo, valor, vale para, horas, id, ações). */
 function addonCells({
   addon,
   index,
@@ -478,6 +486,17 @@ function addonCells({
     ) : (
       <CentsInput key="value" ariaLabel={`${label}: valor`} cents={addon.cents} onChange={(cents) => set({ cents })} />
     ),
+    // Sobre o que incide (2026-12-07, pedido do usuário): o padrão é este produto.
+    <select
+      key="scope"
+      aria-label={`${label}: vale para`}
+      value={addon.scope ?? "ITEM"}
+      onChange={(event) => set({ scope: event.target.value === "ORDER" ? "ORDER" : "ITEM" })}
+      className={cn(MINI_INPUT, "min-w-[136px]")}
+    >
+      <option value="ITEM">Este produto</option>
+      <option value="ORDER">Pedido todo</option>
+    </select>,
     <TextInput
       key="hours"
       ariaLabel={`${label}: horas a mais`}
@@ -528,6 +547,11 @@ function PricePreview({ draft, basePriceCents }: { draft: PricingDraft; basePric
     };
     result = quote(basePriceCents, validation.pricing, selection);
   }
+  // Adicional do PEDIDO TODO (2026-12-07): na prévia, como se o serviço fosse
+  // o carrinho inteiro; com outros itens no carrinho ele cresce junto.
+  const order = result?.ok
+    ? orderAddonCharges([{ cents: result.totalCents, orderAddons: result.orderAddons }])[0]
+    : null;
 
   return (
     <section
@@ -600,18 +624,26 @@ function PricePreview({ draft, basePriceCents }: { draft: PricingDraft; basePric
         ) : result && result.ok ? (
           <>
             <ul className="flex flex-col gap-[4px] text-white/80">
-              {result.lines.map((line, index) => (
+              {[...result.lines, ...(order?.lines ?? [])].map((line, index) => (
                 <li key={index} className="flex justify-between gap-[20px]">
                   <span>{line.label}</span>
                   <span>{formatCents(line.cents)}</span>
                 </li>
               ))}
             </ul>
+            {order && order.lines.length > 0 ? (
+              <p className="mt-[6px] text-[12px] text-brand-fg-subtle">
+                “Do pedido” aqui é só sobre este serviço; no carrinho incide sobre todos os itens.
+              </p>
+            ) : null}
             <p className="mt-[10px] flex justify-between gap-[20px] border-t border-white/10 pt-[10px] font-bold text-white">
               <span>
-                Total{result.hours > 0 ? ` · ~${result.hours.toLocaleString("pt-BR")} h` : ""}
+                Total
+                {result.hours + (order?.hours ?? 0) > 0
+                  ? ` · ~${Math.max(0, result.hours + (order?.hours ?? 0)).toLocaleString("pt-BR")} h`
+                  : ""}
               </span>
-              <span>{formatCents(result.totalCents)}</span>
+              <span>{formatCents(result.totalCents + (order?.cents ?? 0))}</span>
             </p>
           </>
         ) : null}

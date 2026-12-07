@@ -3,6 +3,8 @@
 import Image from "next/image";
 import {
   amountRuleOf,
+  cartLineCents,
+  cartOrderAddonLines,
   formatCents,
   formatHours,
   isServiceItem,
@@ -11,7 +13,6 @@ import {
   useCart,
   type CartItem,
 } from "./store";
-import { lineTotalCents } from "@/features/pricing/quote";
 import { QuantityField } from "./QuantityField";
 
 /**
@@ -25,6 +26,14 @@ export function CartRow({ item }: { item: CartItem }) {
   const setQuantity = useCart((state) => state.setQuantity);
   const setAmount = useCart((state) => state.setAmount);
   const remove = useCart((state) => state.remove);
+  // O carrinho inteiro (2026-12-07): o adicional do PEDIDO TODO desta linha
+  // depende das outras. Carrinho é pequeno, refazer a conta aqui é barato.
+  const items = useCart((state) => state.items);
+  const index = items.findIndex((line) => line.id === item.id);
+  const priced = index >= 0 ? items : [item];
+  const at = Math.max(0, index);
+  const lineCents = cartLineCents(priced)[at];
+  const orderLines = item.orderAddons?.length ? cartOrderAddonLines(priced)[at] : [];
   const service = isServiceItem(item);
   const max = maxQuantityOf(item);
   // Quantidade mínima (2026-11-17): com mínimo, o "−" trava nele (tirar a
@@ -71,6 +80,11 @@ export function CartRow({ item }: { item: CartItem }) {
             {item.summary}
           </p>
         ) : null}
+        {orderLines.map((line) => (
+          <p key={line.label} className="truncate font-helvetica text-[12px] text-brand-fg-muted" title={line.label}>
+            + {line.label}: {formatCents(line.cents)}
+          </p>
+        ))}
 
         <div className="mt-auto flex items-center justify-between gap-[10px] pt-[8px]">
           {amountRule ? (
@@ -143,7 +157,7 @@ export function CartRow({ item }: { item: CartItem }) {
             className="bg-clip-text font-poppins text-[15px] font-semibold text-transparent"
             style={{ backgroundImage: "var(--brand-orange-gradient)" }}
           >
-            {formatCents(lineTotalCents(item.unitPriceCents, item.quantity))}
+            {formatCents(lineCents)}
           </span>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { formatCents, formatHours, type CartItem } from "@/features/cart/store";
-import { lineTotalCents } from "@/features/pricing/quote";
+import { cartLineCents, cartOrderAddonLines } from "@/features/cart/lineCents";
 
 /**
  * O pedido em TEXTO, para colar no WhatsApp (2026-11-22, pedido do usuário):
@@ -34,6 +34,8 @@ export function orderText(input: OrderTextInput): string {
   const lines: string[] = ["*Pedido pelo site — Lets4Trade*"];
   if (input.customerName?.trim()) lines.push(`Cliente: ${clean(input.customerName)}`);
 
+  const lineCents = cartLineCents(input.items);
+  const orderLines = cartOrderAddonLines(input.items);
   input.items.forEach((item, index) => {
     const game = input.gameNames[item.gameSlug];
     lines.push("", `${index + 1}. *${clean(item.name)}*${game ? ` — ${clean(game)}` : ""}`);
@@ -41,7 +43,8 @@ export function orderText(input: OrderTextInput): string {
     if (item.summary) lines.push(`   Escolha: ${clean(item.summary)}`);
     lines.push(`   Quantidade: ${item.quantity.toLocaleString("pt-BR")}`);
     if (item.hours) lines.push(`   Prazo estimado: ~${formatHours(item.hours * item.quantity)} h`);
-    lines.push(`   Valor: ${formatCents(lineTotalCents(item.unitPriceCents, item.quantity))}`);
+    for (const extra of orderLines[index]) lines.push(`   ${clean(extra.label)}: ${formatCents(extra.cents)}`);
+    lines.push(`   Valor: ${formatCents(lineCents[index])}`);
   });
 
   lines.push("");

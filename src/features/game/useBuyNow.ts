@@ -43,6 +43,8 @@ export function useBuyNow(context: ProductContext) {
         // Quantidade no texto da página ("1Mi Gold"), 2026-11-26.
         summary: product.pricing ? cartSummary(product.pricing, result) : result.summary,
         hours: result.hours,
+        // Adicionais do pedido todo (2026-12-07): o carrinho soma sobre tudo.
+        ...(result.orderAddons ? { orderAddons: result.orderAddons } : {}),
         // Gold: o carrinho muda a quantidade e refaz a prévia (2026-11-26).
         ...(product.pricing?.mode === "QUANTITY"
           ? { pricing: product.pricing, basePriceCents: product.priceCents }

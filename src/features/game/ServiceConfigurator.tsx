@@ -8,7 +8,15 @@ import { AddToCartButton } from "./AddToCartButton";
 import { cn } from "@/lib/cn";
 import { SelectField } from "@/components/ui/SelectField";
 import { formatHours } from "@/features/cart/store";
-import { addonsTitle, isAddonGroup, maxUnitsOf, quote, type Pricing, type Selection } from "@/features/pricing/quote";
+import {
+  addonsTitle,
+  isAddonGroup,
+  maxUnitsOf,
+  orderAddonCharges,
+  quote,
+  type Pricing,
+  type Selection,
+} from "@/features/pricing/quote";
 import { ADDON_SEARCH_THRESHOLD, atLimit, filterAddons, snapQuantity, toggleAddon } from "./configurator";
 import { formatPrice } from "./content";
 import type { ProductContext } from "./ProductCard";
@@ -195,6 +203,11 @@ function ProductControls({ product, context }: { product: GameProduct; context: 
 
   const buy = (checkout = true) => buyNow(product, result, multiUnit ? units : 1, maxUnits, checkout);
   const shownUnits = multiUnit ? units : 1;
+  // Adicional do PEDIDO TODO (2026-12-07): na página, como se o item fosse o
+  // carrinho inteiro; no carrinho, a conta pega as outras linhas.
+  const orderCharge = result.ok
+    ? orderAddonCharges([{ cents: result.totalCents * shownUnits, orderAddons: result.orderAddons }])[0].cents
+    : 0;
 
   return (
     <>
@@ -241,11 +254,18 @@ function ProductControls({ product, context }: { product: GameProduct; context: 
           {result.ok ? (
             <>
               <p className="font-poppins text-[18px] leading-[27px] font-bold tracking-[0.36px] break-words text-white">
-                {formatPrice(result.totalCents * shownUnits)}
+                {formatPrice(result.totalCents * shownUnits + orderCharge)}
               </p>
               {shownUnits > 1 ? (
                 <p className="mt-[2px] font-helvetica text-[13px] leading-[18px] text-white/60">
                   {shownUnits} × {formatPrice(result.totalCents)}
+                  {orderCharge > 0 ? ` + ${formatPrice(orderCharge)}` : ""}
+                </p>
+              ) : null}
+              {result.orderAddons ? (
+                <p className="mt-[2px] font-helvetica text-[13px] leading-[18px] text-white/60">
+                  {/* Adicional do pedido todo (2026-12-07): aqui só sobre este item. */}
+                  No carrinho, {result.orderAddons.map((addon) => addon.label).join(", ")} vale sobre o pedido todo.
                 </p>
               ) : null}
               {result.hours > 0 ? (
@@ -666,7 +686,7 @@ function AddonRow({
   small = false,
   onToggle,
 }: {
-  addon: { id: string; label: string; kind: "PERCENT" | "FIXED"; value: number };
+  addon: { id: string; label: string; kind: "PERCENT" | "FIXED"; value: number; scope?: "ITEM" | "ORDER" };
   on: boolean;
   disabled: boolean;
   /** Subserviço dentro de um grupo: caixinha e texto menores. */
@@ -675,7 +695,9 @@ function AddonRow({
 }) {
   // Percentual negativo é DESCONTO (2026-10-09): "− 100%", nunca "+ -100%".
   const sign = addon.value < 0 ? "−" : "+";
-  const suffix = addon.kind === "PERCENT" ? `${sign} ${Math.abs(addon.value)}%` : `+ ${formatPrice(addon.value)}`;
+  const base = addon.kind === "PERCENT" ? `${sign} ${Math.abs(addon.value)}%` : `+ ${formatPrice(addon.value)}`;
+  // Sobre o pedido todo (2026-12-07): o cliente precisa ver que não é só deste item.
+  const suffix = addon.scope === "ORDER" ? `${base} no pedido` : base;
   return (
     <label
       className={`flex items-center gap-[15px] ${disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}

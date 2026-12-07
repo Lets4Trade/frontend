@@ -20,6 +20,8 @@ export type OrderableProduct = {
   ordered: boolean;
   /** Oculto do site (2026-11-17). Ausente = visível. */
   hidden?: boolean;
+  /** "Consulte aqui" (2026-12-07). Ausente = com preço. */
+  consultOnly?: boolean;
   /** Quantidade mínima por compra (2026-11-26). Ausente = 1. */
   minUnits?: number;
   /** Desconto do pacote em % (2026-11-30). Ausente = 0. */

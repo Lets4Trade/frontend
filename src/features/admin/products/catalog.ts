@@ -28,6 +28,8 @@ export type AdminProduct = {
   /** Aba do jogo (contrato `game-tabs.md`). */
   tabId?: string | null;
   tabLabel?: string | null;
+  /** Layout da aba (`CATALOG`, `SERVICE`…). O "Consulte aqui" só existe no catálogo. */
+  tabLayout?: string | null;
   /** Regra de preço de aba cotada (`QUOTED_LAYOUTS`); `null` em aba CATALOG. */
   pricing?: Pricing | null;
   /** Tópicos do card de PACOTE (v2). Ausente (backend antigo) = `[]`. */

@@ -132,6 +132,8 @@ export type EditableRow = {
   categoryId?: string | null;
   /** Oculto do site (2026-11-17). */
   hidden?: boolean;
+  /** "Consulte aqui" (2026-12-07): sem preço na loja, botão do WhatsApp. */
+  consultOnly?: boolean;
   /** Quantidade mínima por compra (2026-11-26). Ausente = 1. */
   minUnits?: number;
   /** Servidor (2026-11-30): a linha troca, como a categoria. */
@@ -150,6 +152,8 @@ export type RowDrafts = {
   category: Readonly<Record<string, string>>;
   /** Oculto do site (2026-11-17): o estado escolhido na tela (o olho). */
   hidden?: Readonly<Record<string, boolean>>;
+  /** "Consulte aqui" (2026-12-07): o estado escolhido na tela (o WhatsApp). */
+  consult?: Readonly<Record<string, boolean>>;
   /** Excluir (2026-11-17): marcadas para a lixeira no salvar. */
   remove?: Readonly<Record<string, boolean>>;
   /** Quantidade mínima (2026-11-26): o texto digitado. */
@@ -172,6 +176,8 @@ export type RowChange = {
   expectedCategoryId?: string | null;
   /** Oculto do site (2026-11-17): ausente = não mexe. */
   hidden?: boolean;
+  /** "Consulte aqui" (2026-12-07): ausente = não mexe. */
+  consultOnly?: boolean;
   /** Excluir (2026-11-17): manda para a lixeira (reativável na Central). */
   remove?: true;
   /** Quantidade mínima (2026-11-26), com a lida como trava. */
@@ -232,6 +238,9 @@ export function buildRowChanges(rows: readonly EditableRow[], drafts: RowDrafts)
     const hiddenDraft = drafts.hidden?.[row.id];
     if (hiddenDraft !== undefined && hiddenDraft !== Boolean(row.hidden)) change.hidden = hiddenDraft;
 
+    const consultDraft = drafts.consult?.[row.id];
+    if (consultDraft !== undefined && consultDraft !== Boolean(row.consultOnly)) change.consultOnly = consultDraft;
+
     const minDraft = drafts.minUnits?.[row.id];
     if (minDraft !== undefined) {
       const units = parseMinUnitsInput(minDraft);
@@ -273,6 +282,7 @@ export function buildRowChanges(rows: readonly EditableRow[], drafts: RowDrafts)
       change.name !== undefined ||
       change.categoryId !== undefined ||
       change.hidden !== undefined ||
+      change.consultOnly !== undefined ||
       change.minUnits !== undefined ||
       change.discountPercent !== undefined ||
       change.serverId !== undefined

@@ -126,6 +126,15 @@ const addonFields = {
    * 12h" = −12. O prazo total nunca fica abaixo de 0 (ver `quote`).
    */
   extraHours: z.number().finite().optional(),
+  /**
+   * Sobre o que o adicional incide (2026-12-07, pedido do usuário: "se ele vai
+   * adicionar ao produto ou ao pedido todo"). Ausente/`ITEM` = como sempre: o
+   * percentual é do subtotal DESTE serviço e se repete em cada unidade.
+   * `ORDER` = sobre o CARRINHO INTEIRO, cobrado UMA vez: o percentual é da soma
+   * de todas as linhas do pedido, e o valor fixo não se repete por unidade.
+   * Quem faz essa conta é `orderAddonCharges` — o `quote` só devolve a escolha.
+   */
+  scope: z.enum(["ITEM", "ORDER"]).optional(),
 };
 
 const fixedNotNegative = {
@@ -133,8 +142,20 @@ const fixedNotNegative = {
   params: { message: "Adicional em R$ não pode ser negativo", path: ["value"] },
 };
 
+/**
+ * Adicional do pedido todo NÃO pode ser desconto (2026-12-07): um −50% num
+ * serviço de R$ 1 daria metade de qualquer carrinho montado em volta dele.
+ */
+const orderNotNegative = {
+  check: (addon: { scope?: string; value: number }) => addon.scope !== "ORDER" || addon.value >= 0,
+  params: { message: "Adicional sobre o pedido todo não pode ser negativo", path: ["value"] },
+};
+
 /** Subserviço (2026-11-09): mesmo formato do adicional, sem outro nível abaixo. */
-const childAddonSchema = z.object(addonFields).refine(fixedNotNegative.check, fixedNotNegative.params);
+const childAddonSchema = z
+  .object(addonFields)
+  .refine(fixedNotNegative.check, fixedNotNegative.params)
+  .refine(orderNotNegative.check, orderNotNegative.params);
 
 const addonSchema = z
   .object({
@@ -155,7 +176,8 @@ const addonSchema = z
      */
     required: z.boolean().optional(),
   })
-  .refine(fixedNotNegative.check, fixedNotNegative.params);
+  .refine(fixedNotNegative.check, fixedNotNegative.params)
+  .refine(orderNotNegative.check, orderNotNegative.params);
 
 const common = {
   addons: z.array(addonSchema).max(MAX_ADDON_CHOICES).optional(),
@@ -350,6 +372,21 @@ export type Selection = z.infer<typeof selectionSchema>;
 
 export type QuoteLine = { label: string; cents: number };
 
+/**
+ * Adicional escolhido que vale sobre o PEDIDO TODO (2026-12-07). Fica FORA do
+ * `totalCents` do `quote` (que é de UMA unidade deste serviço): o valor dele
+ * depende do carrinho inteiro e sai de `orderAddonCharges`.
+ */
+export type OrderAddon = {
+  /** Com o grupo na frente, como nas linhas: "Entrega › Prioridade". */
+  label: string;
+  kind: "PERCENT" | "FIXED";
+  /** PERCENT: pontos percentuais (≥ 0). FIXED: centavos. */
+  value: number;
+  /** Horas a mais, somadas UMA vez (não por unidade). */
+  extraHours?: number;
+};
+
 export type Quote =
   | {
       ok: true;
@@ -360,6 +397,8 @@ export type Quote =
       lines: QuoteLine[];
       /** A escolha já normalizada (só o que vale no modo). */
       selection: Selection;
+      /** Adicionais do pedido todo escolhidos (fora do total). Ausente = nenhum. */
+      orderAddons?: OrderAddon[];
     }
   | { ok: false; message: string };
 
@@ -451,7 +490,19 @@ export function quote(basePriceCents: number, pricing: Pricing, rawSelection: Se
   const picked = pickAddons(pricing, rawSelection.addonIds ?? []);
   if (picked.ok === false) return picked;
   let total = subtotal;
+  // Os do pedido todo (2026-12-07) ficam de fora da conta da unidade: entram
+  // na escolha e no resumo, e o valor sai de `orderAddonCharges`.
+  const orderAddons: OrderAddon[] = [];
   for (const { addon, parent } of picked.items) {
+    if (addon.scope === "ORDER") {
+      orderAddons.push({
+        label: parent ? `${parent.label} › ${addon.label}` : addon.label,
+        kind: addon.kind,
+        value: addon.value,
+        ...(addon.extraHours ? { extraHours: addon.extraHours } : {}),
+      });
+      continue;
+    }
     const value = addon.kind === "PERCENT" ? Math.round((subtotal * addon.value) / 100) : addon.value * C;
     total += value;
     totalHours += addon.extraHours ?? 0;
@@ -486,7 +537,45 @@ export function quote(basePriceCents: number, pricing: Pricing, rawSelection: Se
     summary: summary || "Serviço",
     lines,
     selection,
+    ...(orderAddons.length > 0 ? { orderAddons } : {}),
   };
+}
+
+/** Rótulo da linha do adicional do pedido todo: "Prioridade (10% do pedido)". */
+export function orderAddonLabel(addon: Pick<OrderAddon, "label" | "kind" | "value">): string {
+  return addon.kind === "PERCENT" ? `${addon.label} (${addon.value}% do pedido)` : `${addon.label} (pedido)`;
+}
+
+/**
+ * Quanto cada linha do carrinho paga de adicional do PEDIDO TODO (2026-12-07).
+ * Mesma função no carrinho (prévia) e no backend (cobrança).
+ *
+ * A base é a soma das linhas SEM esses adicionais (`cents` de cada linha já com
+ * as unidades): um não incide sobre o outro, então a ordem do carrinho não muda
+ * o preço. Percentual arredondado no centavo; valor fixo uma vez, mesmo com
+ * várias unidades. O valor fica NA LINHA do serviço que tem o adicional — a
+ * soma das linhas continua sendo o total, e cupom, cashback e brinde seguem
+ * contando por linha como antes.
+ *
+ * Dois serviços com adicional do pedido todo: cada um incide sobre a mesma
+ * base (não se somam entre si).
+ */
+export function orderAddonCharges(
+  lines: readonly { cents: number; orderAddons?: readonly OrderAddon[] }[],
+): { cents: number; hours: number; lines: QuoteLine[] }[] {
+  const base = lines.reduce((sum, line) => sum + line.cents, 0);
+  return lines.map((line) => {
+    let cents = 0;
+    let hours = 0;
+    const charged: QuoteLine[] = [];
+    for (const addon of line.orderAddons ?? []) {
+      const value = addon.kind === "PERCENT" ? Math.round((base * addon.value) / 100) : addon.value;
+      cents += value;
+      hours += addon.extraHours ?? 0;
+      charged.push({ label: orderAddonLabel(addon), cents: value });
+    }
+    return { cents, hours, lines: charged };
+  });
 }
 
 /**

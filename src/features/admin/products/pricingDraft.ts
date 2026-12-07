@@ -38,6 +38,8 @@ export type AddonDraft = {
   /** FIXED: centavos. */
   cents: number;
   extraHours: string;
+  /** Sobre o que incide (2026-12-07): este produto ou o pedido todo. Ausente = este produto. */
+  scope?: "ITEM" | "ORDER";
   /** Subserviços (2026-11-09). Só no 1º nível; num subserviço fica vazio. */
   children: AddonDraft[];
   /** Quantos subserviços o cliente pode marcar, como digitado. Vazio = todos. */
@@ -122,7 +124,7 @@ export function emptyDraft(mode: PricingMode = "FIXED"): PricingDraft {
 
 /** Serviço/subserviço novo, vazio (percentual, como antes). */
 export function emptyAddon(): AddonDraft {
-  return { key: newKey(), id: null, label: "", kind: "PERCENT", percent: "", cents: 0, extraHours: "", children: [], maxChildren: "" };
+  return { key: newKey(), id: null, label: "", kind: "PERCENT", percent: "", cents: 0, extraHours: "", scope: "ITEM", children: [], maxChildren: "" };
 }
 
 function addonToDraft(addon: {
@@ -131,7 +133,8 @@ function addonToDraft(addon: {
   kind: "PERCENT" | "FIXED";
   value: number;
   extraHours?: number;
-  children?: { id: string; label: string; kind: "PERCENT" | "FIXED"; value: number; extraHours?: number }[];
+  scope?: "ITEM" | "ORDER";
+  children?: { id: string; label: string; kind: "PERCENT" | "FIXED"; value: number; extraHours?: number; scope?: "ITEM" | "ORDER" }[];
   maxChildren?: number;
   required?: boolean;
 }): AddonDraft {
@@ -143,6 +146,7 @@ function addonToDraft(addon: {
     percent: addon.kind === "PERCENT" ? String(addon.value) : "",
     cents: addon.kind === "FIXED" ? addon.value : 0,
     extraHours: numText(addon.extraHours),
+    scope: addon.scope === "ORDER" ? "ORDER" : "ITEM",
     children: (addon.children ?? []).map((child) => addonToDraft(child)),
     maxChildren: addon.maxChildren ? String(addon.maxChildren) : "",
     required: addon.required === true,
@@ -264,6 +268,8 @@ export function draftToPricing(
     kind: addon.kind,
     value: addon.kind === "PERCENT" ? toInt(addon.percent) : addon.cents,
     ...(addon.extraHours.trim() === "" ? {} : { extraHours: toNumber(addon.extraHours) }),
+    // Só grava quando é do pedido todo: o padrão (ausente) é este produto.
+    ...(addon.scope === "ORDER" ? { scope: "ORDER" as const } : {}),
   });
   const addons = draft.addons.map((addon, index) => ({
     // Grupo (2026-11-11): serviço com subserviços é só título na loja e não

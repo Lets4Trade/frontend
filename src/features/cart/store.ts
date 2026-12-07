@@ -4,10 +4,12 @@ import { useSyncExternalStore } from "react";
 import { MAX_QUANTITY } from "@/features/pricing/quote";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { quote, type Pricing, type Selection } from "@/features/pricing/quote";
+import { quote, type OrderAddon, type Pricing, type Selection } from "@/features/pricing/quote";
+import { cartLineCents, type PricedLine } from "./lineCents";
+
+export { cartLineCents, cartOrderAddonLines } from "./lineCents";
 import { cartSummary, snapQuantity } from "@/features/game/configurator";
 import { cartLineId } from "./lineId";
-import { lineTotalCents } from "@/features/pricing/quote";
 
 /**
  * Carrinho (Figma 2501:3626).
@@ -85,6 +87,12 @@ export type CartItem = {
    */
   pricing?: Pricing;
   basePriceCents?: number;
+  /**
+   * Adicionais escolhidos que valem sobre o PEDIDO TODO (2026-12-07): fora do
+   * `unitPriceCents`, somados por `cartLineCents` sobre o carrinho inteiro.
+   * Prévia, como o resto — o backend refaz a conta com o produto do banco.
+   */
+  orderAddons?: OrderAddon[];
 };
 
 /**
@@ -236,6 +244,7 @@ export const useCart = create<CartState>()(
             unitPriceCents: result.totalCents,
             summary: cartSummary(pricing, result),
             hours: result.hours,
+            orderAddons: result.orderAddons,
           };
           return {
             items: state.items
@@ -281,8 +290,8 @@ export function useCartHydrated() {
 }
 
 /** Soma das linhas, em centavos. */
-export function subtotalCents(items: CartItem[]) {
-  return items.reduce((total, line) => total + lineTotalCents(line.unitPriceCents, line.quantity), 0);
+export function subtotalCents(items: readonly PricedLine[]) {
+  return cartLineCents(items).reduce((total, cents) => total + cents, 0);
 }
 
 /** Quantidade total de unidades — o número da bolinha do cabeçalho. */

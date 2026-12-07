@@ -64,7 +64,7 @@ import { NEW_CARD, SaveCardCheckbox, SavedCardPicker } from "./SavedCardPicker";
 import { CopyOrderButton } from "./CopyOrderButton";
 import { orderText, whatsappWithText } from "./orderText";
 import type { SavedCard } from "@/features/payment/savedCards";
-import { lineTotalCents } from "@/features/pricing/quote";
+import { cartLineCents, type PricedLine } from "@/features/cart/lineCents";
 import { gameHref } from "@/features/game/href";
 
 /**
@@ -197,7 +197,8 @@ export function CheckoutClient({
    * Se o carrinho mudou e o cupom deixou de valer (abaixo do mínimo, item
    * elegível removido), o desconto vira zero e a nota explica.
    */
-  const lineCents = items.map((item) => lineTotalCents(item.unitPriceCents, item.quantity));
+  // Com o adicional do pedido todo na linha do serviço (2026-12-07), como o backend.
+  const lineCents = cartLineCents(items);
   const couponResult = coupon
     ? couponDiscount(
         coupon,
@@ -1043,14 +1044,15 @@ function CheckoutCashback({
   className,
 }: {
   loyalty: LoyaltySummary | null;
-  items: { unitPriceCents: number; quantity: number }[];
+  items: PricedLine[];
   lineShares: { cents: number }[];
   className?: string;
 }) {
   const tierKey = loyalty?.tier ?? "BRONZE";
   const bps = loyalty?.cashbackBps ?? 100;
-  const paidLines = items.map((item, index) => ({
-    unitPriceCents: Math.max(0, lineTotalCents(item.unitPriceCents, item.quantity) - (lineShares[index]?.cents ?? 0)),
+  const fullLines = cartLineCents(items);
+  const paidLines = items.map((_item, index) => ({
+    unitPriceCents: Math.max(0, fullLines[index] - (lineShares[index]?.cents ?? 0)),
     quantity: 1,
   }));
   const { coins, cents } = estimateCashback(paidLines, bps, loyalty?.coinCents || FALLBACK_COIN_CENTS);

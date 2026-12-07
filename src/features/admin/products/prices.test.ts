@@ -81,6 +81,24 @@ describe("applyPercent / parsePercent", () => {
   });
 });
 
+describe("buildRowChanges — Consulte aqui (2026-12-07)", () => {
+  const rows = [
+    { id: "a", priceCents: 100, name: "A" },
+    { id: "b", priceCents: 200, name: "B", consultOnly: true },
+  ];
+  const empty = { price: {}, name: {}, category: {} };
+
+  it("o WhatsApp só vira alteração quando difere do gravado", () => {
+    const { changes } = buildRowChanges(rows, { ...empty, consult: { a: true, b: true } });
+    expect(changes).toEqual([{ id: "a", expectedPriceCents: 100, consultOnly: true }]);
+  });
+
+  it("voltar a ter preço", () => {
+    const { changes } = buildRowChanges(rows, { ...empty, consult: { b: false } });
+    expect(changes).toEqual([{ id: "b", expectedPriceCents: 200, consultOnly: false }]);
+  });
+});
+
 describe("buildRowChanges — ocultar e excluir (2026-11-17)", () => {
   const rows = [
     { id: "a", priceCents: 100, name: "A" },

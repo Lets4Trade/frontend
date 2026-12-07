@@ -520,6 +520,20 @@ describe("saveProductPricesAction", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/admin/jogos", "layout");
   });
 
+  it("Consulte aqui (2026-12-07): só a bandeira, booleana", async () => {
+    role.mockResolvedValue("ADMIN");
+    put.mockResolvedValue(apiOk({ saved: 1 }));
+    await saveProductPricesAction("g1", [{ id: "a", expectedPriceCents: 390, consultOnly: true }]);
+    expect(put).toHaveBeenCalledWith("/admin/products/prices", {
+      gameId: "g1",
+      items: [{ id: "a", expectedPriceCents: 390, consultOnly: true }],
+    });
+    put.mockClear();
+    const bad = [{ id: "a", expectedPriceCents: 390, consultOnly: "sim" }];
+    expect(await saveProductPricesAction("g1", bad as never)).toMatchObject({ ok: false });
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it("nome e categoria: só os campos trocados, nome aparado", async () => {
     role.mockResolvedValue("ADMIN");
     put.mockResolvedValue(apiOk({ saved: 2 }));

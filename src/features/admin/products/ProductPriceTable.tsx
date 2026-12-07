@@ -15,6 +15,7 @@ import { ServerName } from "../ServerName";
 import { MAX_DISCOUNT_PERCENT, discountedCents } from "@/features/game/discount";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
 import type { AdminGame } from "../catalog";
+import { ConsultToggle } from "./ConsultToggle";
 import { duplicateProductsAction, saveProductPricesAction } from "./actions";
 import { categorySelectOptions } from "./categoryOptions";
 import type { OrderableProduct } from "./ordering";
@@ -49,6 +50,7 @@ type Saved = {
   name: string;
   categoryId: string | null;
   hidden: boolean;
+  consultOnly: boolean;
   minUnits: number;
   serverId: string | null;
   discountPercent: number;
@@ -129,6 +131,7 @@ export function ProductPriceTable({
             name: item.name,
             categoryId: item.categoryId ?? null,
             hidden: Boolean(item.hidden),
+            consultOnly: Boolean(item.consultOnly),
             minUnits: item.minUnits ?? 1,
             serverId: item.serverId ?? null,
             discountPercent: item.discountPercent ?? 0,
@@ -142,6 +145,8 @@ export function ProductPriceTable({
   // Oculto do site (o olho) e excluir (a lixeira), 2026-11-17: rascunhos como
   // o resto — nada muda na loja até "SALVAR".
   const [hiddenDrafts, setHiddenDrafts] = useState<Record<string, boolean>>({});
+  // "Consulte aqui" (o WhatsApp, 2026-12-07): rascunho como o olho.
+  const [consultDrafts, setConsultDrafts] = useState<Record<string, boolean>>({});
   const [removeDrafts, setRemoveDrafts] = useState<Record<string, boolean>>({});
   // Quantidade mínima (2026-11-26): o texto digitado, como o preço.
   const [minDrafts, setMinDrafts] = useState<Record<string, string>>({});
@@ -220,6 +225,7 @@ export function ProductPriceTable({
           ...(current.get(item.id) ?? {
             categoryId: item.categoryId ?? null,
             hidden: Boolean(item.hidden),
+            consultOnly: Boolean(item.consultOnly),
             minUnits: item.minUnits ?? 1,
           }),
         }))
@@ -304,6 +310,7 @@ export function ProductPriceTable({
     name: nameDrafts,
     category: categoryDrafts,
     hidden: hiddenDrafts,
+    consult: consultDrafts,
     remove: removeDrafts,
     minUnits: minDrafts,
     server: serverDrafts,
@@ -380,6 +387,17 @@ export function ProductPriceTable({
         if (hidden === Boolean(row.hidden)) delete next[row.id];
         else next[row.id] = hidden;
       }
+      return next;
+    });
+    setMessage(null);
+  }
+
+  /** O WhatsApp ("Consulte aqui"): troca o estado; voltar ao gravado apaga o rascunho. */
+  function setConsult(row: { id: string; consultOnly?: boolean }, on: boolean) {
+    setConsultDrafts((prev) => {
+      const next = { ...prev };
+      if (on === Boolean(row.consultOnly)) delete next[row.id];
+      else next[row.id] = on;
       return next;
     });
     setMessage(null);
@@ -569,6 +587,7 @@ export function ProductPriceTable({
     setNameDrafts({});
     setCategoryDrafts({});
     setHiddenDrafts({});
+    setConsultDrafts({});
     setRemoveDrafts({});
     setMinDrafts({});
     setServerDrafts({});
@@ -625,6 +644,7 @@ export function ProductPriceTable({
             name: change.name ?? saved.name,
             categoryId: change.categoryId === undefined ? saved.categoryId : change.categoryId,
             hidden: change.hidden ?? saved.hidden,
+            consultOnly: change.consultOnly ?? saved.consultOnly,
             minUnits: change.minUnits ?? saved.minUnits,
             serverId: change.serverId ?? saved.serverId,
             discountPercent: change.discountPercent ?? saved.discountPercent,
@@ -641,6 +661,7 @@ export function ProductPriceTable({
       setNameDrafts({});
       setCategoryDrafts({});
       setHiddenDrafts({});
+      setConsultDrafts({});
       setRemoveDrafts({});
       setMinDrafts({});
       setServerDrafts({});
@@ -1075,7 +1096,8 @@ export function ProductPriceTable({
         {catalog
           ? " Qtd. mín. é a compra mínima do produto (o card da loja já começa nela); vazio ou 1 = sem mínimo." +
             " Desc. % é o desconto do pacote, o mesmo do produto: o card mostra o selo e o preço cheio riscado;" +
-            " embaixo do campo aparece o que o cliente paga. Vazio ou 0 = sem desconto."
+            " embaixo do campo aparece o que o cliente paga. Vazio ou 0 = sem desconto." +
+            " O WhatsApp (embaixo do olho) troca o preço por “Consulte aqui”: verde = sem preço na loja, com o botão de consultar."
           : ""}
         {packages
           ? " Nesta aba, o MESMO nome em servidores diferentes forma um pacote só: ao renomear, renomeie em todos os servidores."
@@ -1130,6 +1152,9 @@ export function ProductPriceTable({
     const hiddenNow = hiddenDrafts[row.id] ?? Boolean(row.hidden);
     const hiddenChanged = hiddenNow !== Boolean(row.hidden);
     const willRemove = Boolean(removeDrafts[row.id]);
+    // "Consulte aqui" (2026-12-07), só no catálogo.
+    const consultNow = consultDrafts[row.id] ?? Boolean(row.consultOnly);
+    const consultChanged = consultNow !== Boolean(row.consultOnly);
     const rowLabel = `${row.name}${row.serverLabel ? ` (${row.serverLabel})` : ""}`;
     const serverSelect =
       movableServers.length > 0 ? (
@@ -1247,7 +1272,14 @@ export function ProductPriceTable({
         key={row.id}
         className={cn(
           "border-b border-white/5 last:border-b-0",
-          (changed || nameChanged || categoryChanged || hiddenChanged || minChanged || serverChanged || discountChanged) &&
+          (changed ||
+            nameChanged ||
+            categoryChanged ||
+            hiddenChanged ||
+            consultChanged ||
+            minChanged ||
+            serverChanged ||
+            discountChanged) &&
             "bg-brand-orange/[0.07]",
           invalidSet.has(row.id) && "bg-red-9/10",
           willRemove && "bg-red-9/[0.12]",
@@ -1279,6 +1311,15 @@ export function ProductPriceTable({
           >
             <EyeIcon off={hiddenNow} className="size-[18px]" />
           </button>
+          {catalog ? (
+            <ConsultToggle
+              on={consultNow}
+              changed={consultChanged}
+              disabled={willRemove}
+              name={rowLabel}
+              onClick={() => setConsult(row, !consultNow)}
+            />
+          ) : null}
           {/* Celular: a lixeira mora aqui, embaixo do olho — a coluna
               própria tirava a largura do campo de preço. */}
           <div className="mt-[4px] sm:hidden">{removeButton}</div>
@@ -1346,6 +1387,20 @@ export function ProductPriceTable({
             </span>
           ) : hiddenChanged ? (
             <span className="mt-[2px] block text-[11px] font-bold text-brand-orange">Volta para a loja</span>
+          ) : null}
+          {catalog && !willRemove && (consultNow || consultChanged) ? (
+            <span
+              className={cn(
+                "mt-[2px] block text-[11px] font-bold",
+                consultChanged ? "text-brand-orange" : "text-[#25d366]",
+              )}
+            >
+              {consultNow
+                ? consultChanged
+                  ? "Vira “Consulte aqui” ao salvar"
+                  : "Consulte aqui (WhatsApp, sem preço)"
+                : "Volta a ter preço ao salvar"}
+            </span>
           ) : null}
         </td>
         <td className="hidden px-[10px] py-[6px] sm:table-cell">{category}</td>

@@ -8,8 +8,10 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatPrice } from "@/features/game/content";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
-import { deleteProductAction, duplicateProductsAction } from "./actions";
+import { toastError, toastOk } from "@/components/ui/Toasts";
+import { deleteProductAction, duplicateProductsAction, saveProductPricesAction } from "./actions";
 import { productImage, type AdminProduct } from "./catalog";
+import { ConsultToggle } from "./ConsultToggle";
 import { editProductHref } from "./links";
 
 /**
@@ -101,6 +103,12 @@ function Row({
                 Oculto da loja
               </span>
             ) : null}
+            {/* "Consulte aqui" (2026-12-07): sem preço na loja. */}
+            {product.consultOnly && product.tabLayout === "CATALOG" ? (
+              <span className="mt-[2px] ml-[4px] inline-block rounded-full border border-[#25d366]/50 px-[8px] font-poppins text-[11px] font-bold text-[#25d366] first:ml-0">
+                Consulte aqui
+              </span>
+            ) : null}
             {/* Telas estreitas: o que as colunas escondidas diriam. */}
             <span className="block truncate font-helvetica text-[12px] text-brand-fg-subtle md:hidden">{where}</span>
             {product.tabLabel ? (
@@ -132,11 +140,52 @@ function Row({
           >
             <Image unoptimized src="/icons/admin/pen.svg" alt="" width={16} height={16} aria-hidden className="size-[16px]" />
           </Link>
+          {product.tabLayout === "CATALOG" ? <ConsultButton product={product} /> : null}
           <DuplicateButton product={product} servers={servers} />
           <DeleteButton id={product.id} name={product.name} />
         </div>
       </td>
     </tr>
+  );
+}
+
+/**
+ * "Consulte aqui" (2026-12-07, pedido do usuário): o WhatsApp liga e desliga
+ * NA HORA, sem abrir o produto. Passa pela mesma rota do "Editar preços", com
+ * o preço lido como trava (mudou desde que a lista abriu = recusa e recarrega).
+ */
+function ConsultButton({ product }: { product: AdminProduct }) {
+  const router = useRouter();
+  const [isSaving, startSave] = useTransition();
+  const on = Boolean(product.consultOnly);
+
+  function toggle() {
+    startSave(async () => {
+      const result = await runAction(
+        () =>
+          saveProductPricesAction(product.game.id, [
+            { id: product.id, expectedPriceCents: product.priceCents, consultOnly: !on },
+          ]),
+        { ok: false as const, message: ACTION_FAILED_MESSAGE },
+      );
+      if (!result.ok) {
+        toastError(result.message);
+        router.refresh();
+        return;
+      }
+      toastOk(on ? `${product.name} voltou a ter preço na loja.` : `${product.name} agora é "Consulte aqui".`);
+      router.refresh();
+    });
+  }
+
+  return (
+    <ConsultToggle
+      on={on}
+      busy={isSaving}
+      name={product.name}
+      onClick={toggle}
+      className="size-[36px] rounded-[10px] border-white/10"
+    />
   );
 }
 

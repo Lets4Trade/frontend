@@ -460,6 +460,8 @@ export async function saveProductPricesAction(
         : { categoryId: item.categoryId, expectedCategoryId: item.expectedCategoryId ?? null }),
       // Oculto do site e excluir (2026-11-17).
       ...(item.hidden === undefined ? {} : { hidden: item.hidden }),
+      // "Consulte aqui" (2026-12-07).
+      ...(item.consultOnly === undefined ? {} : { consultOnly: item.consultOnly }),
       ...(item.remove === true ? { remove: true } : {}),
       // Quantidade mínima (2026-11-26), com a lida como trava.
       ...(item.minUnits === undefined ? {} : { minUnits: item.minUnits, expectedMinUnits: item.expectedMinUnits }),
@@ -504,6 +506,7 @@ function isValidRowChange(value: unknown): value is RowChange {
     if (item.expectedCategoryId !== undefined && !optionalId(item.expectedCategoryId)) return false;
   }
   if (item.hidden !== undefined && typeof item.hidden !== "boolean") return false;
+  if (item.consultOnly !== undefined && typeof item.consultOnly !== "boolean") return false;
   if (item.remove !== undefined && item.remove !== true) return false;
   const units = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= MAX_MIN_UNITS;
   if (item.minUnits !== undefined && (!units(item.minUnits) || !units(item.expectedMinUnits))) return false;
@@ -517,6 +520,7 @@ function isValidRowChange(value: unknown): value is RowChange {
     item.name !== undefined ||
     item.categoryId !== undefined ||
     item.hidden !== undefined ||
+    item.consultOnly !== undefined ||
     item.minUnits !== undefined ||
     item.serverId !== undefined ||
     item.discountPercent !== undefined ||
