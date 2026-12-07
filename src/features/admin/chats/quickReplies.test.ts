@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyQuickReply, matchQuickReplies, normalizeShortcut, slashToken, type QuickReply } from "./quickReplies";
+import { applyQuickReply, canEditQuickReplies, matchQuickReplies, normalizeShortcut, slashToken, type QuickReply } from "./quickReplies";
 
 const replies: QuickReply[] = [
   { id: "1", shortcut: "obg", body: "Obrigado por contar conosco!" },
@@ -49,5 +49,16 @@ describe("applyQuickReply", () => {
 describe("normalizeShortcut", () => {
   it("tira a barra, espaços e maiúsculas", () => {
     expect(normalizeShortcut("  /OBG ")).toBe("obg");
+  });
+});
+
+describe("canEditQuickReplies", () => {
+  it("admin e editor editam; atendente, redator e cliente não", () => {
+    expect(canEditQuickReplies("ADMIN")).toBe(true);
+    expect(canEditQuickReplies("EDITOR")).toBe(true);
+    expect(canEditQuickReplies("SUPPORT")).toBe(false);
+    expect(canEditQuickReplies("WRITER")).toBe(false);
+    expect(canEditQuickReplies("USER")).toBe(false);
+    expect(canEditQuickReplies(null)).toBe(false);
   });
 });

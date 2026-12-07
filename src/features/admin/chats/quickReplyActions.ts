@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { getSessionRole } from "@/features/auth/session";
+import { canEditQuickReplies } from "./quickReplies";
 import { apiDelete, apiPatch, apiPost } from "@/lib/serverApi";
 import { MAX_QUICK_REPLY_BODY, QUICK_REPLY_SHORTCUT, normalizeShortcut, type QuickReply } from "./quickReplies";
 
 /**
- * Cadastro das mensagens rápidas (2026-12-07) — só ADMIN ("as mensagens o
- * admin configura"). O backend confere tudo de novo (DTO + RolesGuard); aqui é
+ * Cadastro das mensagens rápidas (2026-12-07) — ADMIN e EDITOR ("Editor pode
+ * criar e Atendente pode visualizar"). O backend confere tudo de novo (DTO + RolesGuard); aqui é
  * a segunda porta, porque server action é endereço público.
  */
 
@@ -19,7 +20,7 @@ const ID = /^[A-Za-z0-9_-]{1,100}$/;
 async function guard(): Promise<string | null> {
   const role = await getSessionRole();
   if (role === null) return "Sua sessão expirou. Entre de novo.";
-  if (role !== "ADMIN") return "Só o admin cadastra mensagens rápidas.";
+  if (!canEditQuickReplies(role)) return "Só admin e editor cadastram mensagens rápidas.";
   return null;
 }
 

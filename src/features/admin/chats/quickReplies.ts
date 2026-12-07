@@ -1,3 +1,5 @@
+import { ROLE_RANK, isPanelRole, type SessionRole } from "@/features/admin/permissions";
+
 /**
  * Mensagens rápidas do chat da equipe (2026-12-07, pedido do usuário: "igual no
  * WhatsApp, o admin configura /obg e quando o atendente digita sai 'Obrigado
@@ -61,4 +63,13 @@ export function matchQuickReplies(replies: readonly QuickReply[], query: string)
 export function applyQuickReply(text: string, token: SlashToken, body: string): { text: string; caret: number } {
   const next = text.slice(0, token.start) + body + text.slice(token.end);
   return { text: next, caret: token.start + body.length };
+}
+
+/**
+ * Quem cadastra, edita e exclui mensagens rápidas (2026-12-07): editor para
+ * cima (admin herda). O atendente só consulta. Espelha `@Roles('EDITOR')` do
+ * backend, que é quem decide de verdade.
+ */
+export function canEditQuickReplies(role: SessionRole | null | undefined): boolean {
+  return isPanelRole(role) && ROLE_RANK[role] >= ROLE_RANK.EDITOR;
 }

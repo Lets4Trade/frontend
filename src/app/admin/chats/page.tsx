@@ -4,6 +4,7 @@ import { AdminSearchBox, FilterMenu } from "@/features/admin/AdminFilters";
 import { ChatsBoard } from "@/features/admin/chats/ChatsBoard";
 import { getChatOrder, getQuickReplies, getStaffConversation, getStaffConversations } from "@/features/admin/chats/list";
 import { QuickReplyManager } from "@/features/admin/chats/QuickReplyManager";
+import { canEditQuickReplies } from "@/features/admin/chats/quickReplies";
 import {
   CHAT_PARAM,
   QUEUES,
@@ -91,8 +92,8 @@ export default async function AdminChatsPage({ searchParams }: PageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-[20px]">
-          {/* Só o ADMIN edita; o atendente abre para consultar os atalhos. */}
-          <QuickReplyManager replies={quickReplies} canEdit={role === "ADMIN"} />
+          {/* Admin e editor editam; o atendente abre para consultar os atalhos. */}
+          <QuickReplyManager replies={quickReplies} canEdit={canEditQuickReplies(role)} />
           <FilterMenu
             key={`situacao-${filterKey}`}
             width={230}

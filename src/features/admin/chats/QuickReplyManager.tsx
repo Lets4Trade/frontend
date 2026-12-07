@@ -19,7 +19,7 @@ type Draft = { id: string | null; shortcut: string; body: string };
 
 /**
  * Mensagens rápidas (2026-12-07, pedido do usuário: "igual no WhatsApp"). O
- * ADMIN cadastra "/obg" → "Obrigado por contar conosco!"; no chat, o atendente
+ * ADMIN ou EDITOR cadastra "/obg" → "Obrigado por contar conosco!"; no chat, o atendente
  * digita "/" e escolhe, e o texto entra no campo de resposta.
  *
  * Atendente abre a mesma janela só para CONSULTAR os atalhos (sem editar).
@@ -100,7 +100,7 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
             No chat, digite <strong className="text-white">/</strong> e o atalho (ex.:{" "}
             <strong className="text-white">/obg</strong>) e aperte Enter ou Tab: o texto entra no campo de resposta
             para você revisar antes de enviar.
-            {canEdit ? "" : " Só o admin cadastra e edita as mensagens."}
+            {canEdit ? "" : " Só admin e editor cadastram e editam as mensagens."}
           </Dialog.Description>
 
           <ul className="mt-[24px] flex flex-col gap-[8px]">
