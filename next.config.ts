@@ -81,6 +81,8 @@ const GOOGLE_SCRIPT = GOOGLE_TAG
       "https://*.googletagmanager.com",
       "https://www.googleadservices.com",
       "https://googleads.g.doubleclick.net",
+      // Remarketing/Conversion Linker do Google Ads carregam script de www.google.com.
+      "https://www.google.com",
       ...(GTM ? ["https://tagmanager.google.com"] : []),
     ]
   : [];
@@ -91,8 +93,16 @@ const GOOGLE_IMG = GOOGLE_TAG
       "https://*.google-analytics.com",
       "https://*.googletagmanager.com",
       "https://*.g.doubleclick.net",
+      "https://ad.doubleclick.net",
       "https://*.google.com",
       "https://*.google.com.br",
+      // Google Ads (pixel de conversão/remarketing) e Floodlight, pela lista
+      // oficial (2026-12-05) — o diagnóstico do Ads acusava a falta deles.
+      "https://www.googleadservices.com",
+      "https://pagead2.googlesyndication.com",
+      "https://ade.googlesyndication.com",
+      // Merchant Center (loja): medição das conversões dos anúncios de produto.
+      "https://*.merchant-center-analytics.goog",
       ...(GTM ? ["https://ssl.gstatic.com", "https://www.gstatic.com"] : []),
     ]
   : [];
@@ -102,10 +112,15 @@ const GOOGLE_CONNECT = GOOGLE_TAG
       "https://*.analytics.google.com",
       "https://*.googletagmanager.com",
       "https://*.g.doubleclick.net",
+      // Beacon de conversão do Google tag (`/ccm/s/collect`, 2026-12-05): sai por
+      // fetch/sendBeacon e cai para <img> se falhar — por isso img e connect.
+      // `*.g.doubleclick.net` NÃO cobre `ad.doubleclick.net`.
+      "https://ad.doubleclick.net",
       "https://*.google.com",
       "https://*.google.com.br",
       "https://pagead2.googlesyndication.com",
       "https://www.googleadservices.com",
+      "https://*.merchant-center-analytics.goog",
     ]
   : [];
 const GOOGLE_FRAME = GOOGLE_TAG ? ["https://td.doubleclick.net", "https://*.googletagmanager.com"] : [];
