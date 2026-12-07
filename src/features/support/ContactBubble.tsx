@@ -24,6 +24,7 @@ import { ConversationThread } from "./ConversationThread";
 import { NewConversationForm } from "./NewConversationForm";
 import { useSupportSocket } from "./socket";
 import type { ChatConfig } from "./chatConfig";
+import { FitText } from "@/components/ui/FitText";
 import {
   attendantsLabel,
   type Attendant,
@@ -505,18 +506,21 @@ export function ContactBubble({
                   aria-hidden={!peek}
                   className={cn(
                     "block overflow-hidden text-left transition-[max-width,opacity,margin] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+                    // Caixa maior (2026-12-07, pedido do usuário): o texto do
+                    // painel cortava em "…". O que ainda não couber diminui a
+                    // fonte (`FitText`).
                     peek
-                      ? "mr-[10px] ml-[10px] max-w-[220px] opacity-100"
+                      ? "mr-[10px] ml-[10px] max-w-[min(262px,calc(var(--vw)-120px))] opacity-100"
                       : "max-w-0 opacity-0",
                   )}
                 >
-                  <span className="block w-max max-w-[210px]">
-                    <span className="block truncate font-poppins text-[13px] leading-[16px] font-bold text-white">
+                  <span className="block w-max max-w-[min(252px,calc(var(--vw)-130px))]">
+                    <FitText min={9} className="block truncate font-poppins text-[13px] leading-[16px] font-bold text-white">
                       {config.title}
-                    </span>
-                    <span className="block truncate font-helvetica text-[11px] leading-[14px] text-white/70">
+                    </FitText>
+                    <FitText min={8} className="block truncate font-helvetica text-[11px] leading-[14px] text-white/70">
                       {config.text}
-                    </span>
+                    </FitText>
                   </span>
                 </span>
               ) : null}

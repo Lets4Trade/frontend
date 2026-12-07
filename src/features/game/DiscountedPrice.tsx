@@ -30,7 +30,9 @@ export function DiscountedPrice({
       title={`De ${listLabel} por ${priceLabel}`}
       className={`inline-flex max-w-full items-baseline justify-center gap-[6px] desk:gap-[8px] ${className ?? ""}`}
     >
-      <s className="min-w-0 truncate text-[12px] font-medium text-white/45 decoration-white/60 desk:text-[15px]">
+      {/* Em `em` (0,75 dos 16px da linha) para encolher junto quando a linha
+          do card diminui a fonte para caber (2026-12-07, `FitText`). */}
+      <s className="min-w-0 truncate text-[0.75em] font-medium text-white/45 decoration-white/60 desk:text-[15px]">
         <span className="sr-only">De </span>
         {listLabel}
       </s>

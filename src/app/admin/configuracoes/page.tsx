@@ -45,6 +45,15 @@ export default async function StoreSettingsPage() {
           </Link>
         </p>
       ) : null}
+      {/* Termos e política (2026-12-07): só ADMIN — texto jurídico. */}
+      {role === "ADMIN" ? (
+        <p className="mt-[6px] font-helvetica text-[14px] text-brand-fg-muted">
+          Termos de Uso e Política de Privacidade:{" "}
+          <Link href="/admin/configuracoes/termos-e-privacidade" className="font-bold text-brand-orange hover:underline">
+            Editar termos e privacidade →
+          </Link>
+        </p>
+      ) : null}
 
       {snapshot.failed ? (
         <p

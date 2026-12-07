@@ -1,3 +1,4 @@
+import { BELOW_DESK, FitText } from "@/components/ui/FitText";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { CardTitleLines, splitName } from "./nameBreak";
@@ -131,25 +132,38 @@ export function ProductCardShell({
       {/* Celular: 11–13px e até 2 linhas (sem "…" até lá); o preço e os botões
           descem para o pé (`mt-auto`), alinhados com os do card vizinho.
           Computador: 12–15px numa linha, nas coordenadas do arquivo. */}
-      <h3
+      {/* No celular, se ainda não couber (nem em 2 linhas), a fonte desce até
+          caber em vez do "…" (2026-12-07, pedido do usuário) — ver `FitText`. */}
+      <FitText
+        as="h3"
+        media={BELOW_DESK}
         title={name}
         style={fitStyle}
         className={`mt-[8px] w-full px-[10px] text-center font-poppins text-[length:clamp(11px,var(--fit),13px)] leading-[16px] font-semibold tracking-[0.3px] break-words text-white max-desk:mb-[4px] max-desk:line-clamp-2 desk:absolute desk:left-0 desk:mt-0 desk:truncate desk:text-[length:clamp(12px,var(--fit),15px)] desk:leading-[20px] ${titleTop}`}
       >
         <CardTitleLines name={name} nameBreak={nameBreak} />
-      </h3>
+      </FitText>
       {nameEn ? (
-        <p
+        <FitText
+          as="p"
+          media={BELOW_DESK}
           lang="en"
           className="w-full truncate px-[10px] text-center font-poppins text-[12px] leading-[17px] font-medium tracking-[0.3px] text-white/70 desk:absolute desk:top-[280px] desk:left-0 desk:text-[15px] desk:leading-[20px]"
         >
           {nameEn}
-        </p>
+        </FitText>
       ) : null}
 
-      <p className="w-full truncate px-[10px] text-center font-poppins text-[16px] max-desk:mt-auto leading-[24px] font-semibold tracking-[0.36px] text-white desk:absolute desk:top-[305px] desk:left-0 desk:mt-0 desk:text-[18px] desk:leading-[27px]">
+      {/* Celular: com o riscado ao lado (ou o total de várias unidades), a
+          linha inteira diminui até caber antes de qualquer "…" (2026-12-07). */}
+      <FitText
+        as="p"
+        media={BELOW_DESK}
+        min={11}
+        className="w-full truncate px-[10px] text-center font-poppins text-[16px] max-desk:mt-auto leading-[24px] font-semibold tracking-[0.36px] text-white desk:absolute desk:top-[305px] desk:left-0 desk:mt-0 desk:text-[18px] desk:leading-[27px]"
+      >
         {price}
-      </p>
+      </FitText>
 
       {/* Só a POSIÇÃO da fileira é da casca (y=342 nos dois desenhos). O
           arranjo interno fica com cada variante, porque eles diferem: na

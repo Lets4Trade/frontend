@@ -118,7 +118,7 @@ export function ProductCard({
         nameEn={product.nameEn}
         price={<ConsultPrice />}
         image={product.image}
-        badge={product.badgeText ? <LabelBadge text={product.badgeText} /> : undefined}
+        badge={product.badgeText ? <LabelBadge text={product.badgeText} alone /> : undefined}
         hoverDescription={
           product.content && product.content.sections.length > 0
             ? { title: product.name, content: product.content }
@@ -167,7 +167,7 @@ export function ProductCard({
             {/* Número grande (digitado, 2026-11-18) não cabe ao lado do preço;
                 o campo logo abaixo já mostra a quantidade. */}
             {quantity < 1000 ? (
-              <span className="ml-[6px] text-[13px] font-medium text-white/60">· {quantity} un.</span>
+              <span className="ml-[6px] text-[0.8125em] font-medium text-white/60">· {quantity} un.</span>
             ) : null}
           </span>
         ) : (
@@ -182,7 +182,7 @@ export function ProductCard({
         product.discountPercent || product.badgeText ? (
           <>
             {/* Selo livre ("Novo", "Em alta"…) à esquerda, 2026-11-04. */}
-            {product.badgeText ? <LabelBadge text={product.badgeText} /> : null}
+            {product.badgeText ? <LabelBadge text={product.badgeText} alone={!product.discountPercent} /> : null}
             {product.discountPercent ? (
               <DiscountBadge
                 percent={product.discountPercent}

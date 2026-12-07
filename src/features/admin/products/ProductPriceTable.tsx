@@ -15,7 +15,7 @@ import { ServerName } from "../ServerName";
 import { MAX_DISCOUNT_PERCENT, discountedCents } from "@/features/game/discount";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
 import type { AdminGame } from "../catalog";
-import { ConsultToggle } from "./ConsultToggle";
+import { ConsultToggle, WhatsAppGlyph } from "./ConsultToggle";
 import { duplicateProductsAction, saveProductPricesAction } from "./actions";
 import { categorySelectOptions } from "./categoryOptions";
 import type { OrderableProduct } from "./ordering";
@@ -55,8 +55,8 @@ type Saved = {
   serverId: string | null;
   discountPercent: number;
 };
-/** Filtro "Na loja" (2026-11-17). */
-type StoreFilter = "" | "visible" | "hidden";
+/** Filtro "Na loja" (2026-11-17); "Consulte aqui" ou com preço desde 2026-12-07 (só catálogo). */
+type StoreFilter = "" | "visible" | "hidden" | "consult" | "priced";
 /** Colunas de texto navegáveis por Enter / ↑ / ↓. */
 type Column = "name" | "price" | "min" | "discount";
 
@@ -248,7 +248,7 @@ export function ProductPriceTable({
               (!!row.categoryId && !!filterIds?.has(row.categoryId)) ||
               !!row.extraCategoryIds?.some((id) => filterIds?.has(id)))) &&
         // "Na loja" filtra pelo valor GRAVADO, como os outros filtros.
-        (!storeFilter || (storeFilter === "hidden") === Boolean(row.hidden)) &&
+        storeFilterMatches(storeFilter, row) &&
         (!term || row.name.toLocaleLowerCase("pt-BR").includes(term)),
     );
   }, [rows, serverId, activeCategoryFilter, filterIds, search, storeFilter]);
@@ -393,14 +393,49 @@ export function ProductPriceTable({
   }
 
   /** O WhatsApp ("Consulte aqui"): troca o estado; voltar ao gravado apaga o rascunho. */
-  function setConsult(row: { id: string; consultOnly?: boolean }, on: boolean) {
+  function setConsult(rows: readonly { id: string; consultOnly?: boolean }[], on: boolean) {
     setConsultDrafts((prev) => {
       const next = { ...prev };
-      if (on === Boolean(row.consultOnly)) delete next[row.id];
-      else next[row.id] = on;
+      for (const row of rows) {
+        if (on === Boolean(row.consultOnly)) delete next[row.id];
+        else next[row.id] = on;
+      }
       return next;
     });
     setMessage(null);
+  }
+
+  /**
+   * "Consulte aqui" em lote (2026-12-07, pedido do usuário: centenas de produtos
+   * já com preço ainda marcados — vieram de cópias de um produto de consulta).
+   * Tirar o "Consulte aqui" de produto com preço R$ 0 o deixaria GRÁTIS na loja:
+   * esses ficam como estão, e a mensagem diz quantos.
+   */
+  function consultChecked(on: boolean) {
+    if (visibleChecked.length === 0) {
+      setMessage({ tone: "error", text: "Marque os produtos primeiro." });
+      return;
+    }
+    if (on) {
+      setConsult(visibleChecked, true);
+      return;
+    }
+    const priceOf = (row: (typeof visibleChecked)[number]) => {
+      const draft = priceDrafts[row.id];
+      return draft === undefined ? row.priceCents : parsePriceInput(draft);
+    };
+    const priced = visibleChecked.filter((row) => {
+      const cents = priceOf(row);
+      return cents !== null && cents > 0;
+    });
+    setConsult(priced, false);
+    const kept = visibleChecked.length - priced.length;
+    if (kept > 0) {
+      setMessage({
+        tone: "error",
+        text: `${kept} ${kept === 1 ? "produto sem preço ficou" : "produtos sem preço ficaram"} em “Consulte aqui” (com R$ 0 ${kept === 1 ? "ele sairia grátis" : "eles sairiam grátis"}). Dê um preço e tire de novo.`,
+      });
+    }
   }
 
   /** A lixeira: marca/desmarca a linha para exclusão no salvar. */
@@ -709,6 +744,8 @@ export function ProductPriceTable({
             <option value="">Na loja: todos</option>
             <option value="visible">Só visíveis</option>
             <option value="hidden">Só ocultos</option>
+            {catalog ? <option value="consult">Só “Consulte aqui”</option> : null}
+            {catalog ? <option value="priced">Só com preço na loja</option> : null}
           </select>
           {filterOptions.length > 0 ? (
             <select
@@ -886,6 +923,31 @@ export function ProductPriceTable({
             <EyeIcon className="size-[16px]" />
             MOSTRAR
           </button>
+          {/* "Consulte aqui" em lote (2026-12-07), só no catálogo. */}
+          {catalog ? (
+            <>
+              <button
+                type="button"
+                onClick={() => consultChecked(false)}
+                disabled={visibleChecked.length === 0}
+                title="Os marcados voltam a mostrar o preço na loja (os de R$ 0 ficam em Consulte aqui)"
+                className="flex h-[36px] items-center gap-[6px] rounded-full border border-white/15 px-[12px] font-poppins text-[12px] font-bold text-white/85 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <WhatsAppGlyph className="size-[15px] text-white/35" />
+                COM PREÇO
+              </button>
+              <button
+                type="button"
+                onClick={() => consultChecked(true)}
+                disabled={visibleChecked.length === 0}
+                title="Os marcados trocam o preço pelo botão “Consulte aqui” (WhatsApp)"
+                className="flex h-[36px] items-center gap-[6px] rounded-full border border-white/15 px-[12px] font-poppins text-[12px] font-bold text-white/85 transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <WhatsAppGlyph className="size-[15px] text-[#25d366]" />
+                CONSULTE AQUI
+              </button>
+            </>
+          ) : null}
           <button
             type="button"
             onClick={removeChecked}
@@ -978,9 +1040,15 @@ export function ProductPriceTable({
                   className="size-[16px] accent-brand-orange"
                 />
               </th>
-              <th className="w-[36px] py-[10px] font-bold" title="Na loja: visível ou oculto">
+              <th
+                className={cn("py-[10px] font-bold", catalog ? "w-[70px]" : "w-[36px]")}
+                title={catalog ? "Na loja: visível ou oculto, e com preço ou “Consulte aqui”" : "Na loja: visível ou oculto"}
+              >
                 <span className="sr-only">Na loja</span>
-                <EyeIcon className="mx-auto size-[16px] opacity-60" />
+                <span aria-hidden className="flex items-center justify-center gap-[18px] opacity-60">
+                  <EyeIcon className="size-[16px]" />
+                  {catalog ? <WhatsAppGlyph className="size-[15px]" /> : null}
+                </span>
               </th>
               <th className="py-[10px] pl-[6px] font-bold">Produto</th>
               <th className="hidden w-[220px] px-[10px] py-[10px] font-bold sm:table-cell">Categoria</th>
@@ -1097,7 +1165,7 @@ export function ProductPriceTable({
           ? " Qtd. mín. é a compra mínima do produto (o card da loja já começa nela); vazio ou 1 = sem mínimo." +
             " Desc. % é o desconto do pacote, o mesmo do produto: o card mostra o selo e o preço cheio riscado;" +
             " embaixo do campo aparece o que o cliente paga. Vazio ou 0 = sem desconto." +
-            " O WhatsApp (embaixo do olho) troca o preço por “Consulte aqui”: verde = sem preço na loja, com o botão de consultar."
+            " O WhatsApp (ao lado do olho) troca o preço por “Consulte aqui”: verde = sem preço na loja, com o botão de consultar."
           : ""}
         {packages
           ? " Nesta aba, o MESMO nome em servidores diferentes forma um pacote só: ao renomear, renomeie em todos os servidores."
@@ -1296,6 +1364,8 @@ export function ProductPriceTable({
           />
         </td>
         <td className="py-[6px] text-center">
+          {/* O WhatsApp fica AO LADO do olho (2026-12-07, pedido do usuário). */}
+          <div className="flex items-center justify-center gap-[2px]">
           <button
             type="button"
             disabled={willRemove}
@@ -1317,9 +1387,10 @@ export function ProductPriceTable({
               changed={consultChanged}
               disabled={willRemove}
               name={rowLabel}
-              onClick={() => setConsult(row, !consultNow)}
+              onClick={() => setConsult([row], !consultNow)}
             />
           ) : null}
+          </div>
           {/* Celular: a lixeira mora aqui, embaixo do olho — a coluna
               própria tirava a largura do campo de preço. */}
           <div className="mt-[4px] sm:hidden">{removeButton}</div>
@@ -1656,4 +1727,13 @@ function FilterPill({ active, onClick, children }: { active: boolean; onClick: (
       {children}
     </button>
   );
+}
+
+/** "Na loja" pelo valor GRAVADO, como os outros filtros. */
+function storeFilterMatches(filter: StoreFilter, row: { hidden?: boolean; consultOnly?: boolean }): boolean {
+  if (filter === "visible") return !row.hidden;
+  if (filter === "hidden") return Boolean(row.hidden);
+  if (filter === "consult") return Boolean(row.consultOnly);
+  if (filter === "priced") return !row.consultOnly;
+  return true;
 }
