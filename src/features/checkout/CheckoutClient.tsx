@@ -955,8 +955,9 @@ export function CheckoutClient({
  * status 0, código 002). Aparece, mas não dá para escolher. Religar = `true`.
  * O backend continua aceitando crédito: isto é só a vitrine.
  * Religado em 2026-12-01 e desligado de novo no mesmo dia: venda real voltou 002.
+ * Religado de novo em 2026-12-08 a pedido do usuário. Desligar = `false`.
  */
-const CREDIT_CARD_ENABLED = false;
+const CREDIT_CARD_ENABLED = true;
 
 function MethodRadio({
   label,
