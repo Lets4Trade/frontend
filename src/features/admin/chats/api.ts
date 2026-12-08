@@ -64,6 +64,52 @@ export function staffChatImageUrl(conversationId: string, messageId: string): st
   return `${API_URL}/admin/support/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/image`;
 }
 
+// ── Imagem da mensagem rápida (2026-12-07) ──────────────────────────────────
+// Pelo navegador direto ao backend, como a imagem do chat: arquivo não passa
+// por server action. Quem autoriza é o `@Roles('EDITOR')` da rota.
+
+const QUICK = `${API_URL}/admin/support/quick-replies`;
+
+/** Endereço da imagem (rota da equipe, sessão no cookie); `v` fura o cache. */
+export function quickReplyImageUrl(id: string, version: string): string {
+  return `${QUICK}/${encodeURIComponent(id)}/image?v=${encodeURIComponent(version)}`;
+}
+
+async function quickImageCall(id: string, init: RequestInit, failed: string) {
+  const response = await fetchWithSession(`${QUICK}/${encodeURIComponent(id)}/image`, {
+    ...init,
+    headers: { accept: "application/json", "x-pt-surface": "client" },
+  });
+  if (response.ok) return;
+  const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+  throw new Error(typeof body?.message === "string" && response.status < 500 ? body.message : failed);
+}
+
+/** Anexa (ou troca) a imagem. Multipart, sem `content-type` à mão. */
+export function uploadQuickReplyImage(id: string, file: File) {
+  const form = new FormData();
+  form.append("image", file);
+  return quickImageCall(id, { method: "POST", body: form }, "Imagem não salva.");
+}
+
+export function removeQuickReplyImage(id: string) {
+  return quickImageCall(id, { method: "DELETE" }, "Não deu para tirar a imagem.");
+}
+
+/**
+ * A imagem como ARQUIVO, para entrar no campo de resposta como anexo pendente
+ * — o atendente vê a prévia e envia pela rota de sempre (`sendStaffImage`).
+ */
+export async function fetchQuickReplyImage(reply: { id: string; shortcut: string; image?: string | null }): Promise<File> {
+  if (!reply.image) throw new Error("Esta mensagem rápida não tem imagem.");
+  const response = await fetchWithSession(quickReplyImageUrl(reply.id, reply.image), {
+    headers: { accept: "image/webp", "x-pt-surface": "client" },
+  });
+  if (!response.ok) throw new Error("Não deu para carregar a imagem da mensagem rápida.");
+  const blob = await response.blob();
+  return new File([blob], `${reply.shortcut}.webp`, { type: "image/webp" });
+}
+
 export function updateConversation(
   conversationId: string,
   patch: { status?: "ABERTA" | "FECHADA"; assigneeId?: string | null },

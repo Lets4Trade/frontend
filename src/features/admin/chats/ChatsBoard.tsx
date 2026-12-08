@@ -13,7 +13,7 @@ import { StaffAvatar } from "@/features/support/StaffAvatar";
 import { listTime } from "@/features/support/types";
 import { cn } from "@/lib/cn";
 import { AttachImageButton, MessageImage, PendingImage, useChatImageDraft } from "@/features/support/ChatImage";
-import { replyAsStaff, sendStaffImage, staffChatImageUrl, updateConversation } from "./api";
+import { fetchQuickReplyImage, replyAsStaff, sendStaffImage, staffChatImageUrl, updateConversation } from "./api";
 import { ChatOrderSummary, type ChatOrderControls } from "./ChatOrderSummary";
 import { refreshChatUnread } from "./chatUnread";
 import { CustomerNotesPanel } from "./CustomerNotesPanel";
@@ -278,11 +278,19 @@ function ConversationPane({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState("");
-  // "/obg" → texto pronto (2026-12-07): a lista abre acima do campo.
-  const quick = useQuickReplyPicker(quickReplies, draft, setDraft);
   const [busy, setBusy] = useState(false);
   // Imagem anexada ou colada com Ctrl+V (2026-12-01).
   const image = useChatImageDraft();
+  // "/obg" → texto pronto (2026-12-07): a lista abre acima do campo. Mensagem
+  // COM imagem: a imagem entra como anexo pendente (dá para tirar no "×").
+  const quick = useQuickReplyPicker(quickReplies, draft, setDraft, (reply) => {
+    if (!reply.image) return;
+    fetchQuickReplyImage(reply)
+      .then((file) => image.pick(file))
+      .catch((problem: unknown) =>
+        image.setError(problem instanceof Error ? problem.message : "Não deu para carregar a imagem."),
+      );
+  });
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

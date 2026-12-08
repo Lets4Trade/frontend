@@ -1,5 +1,6 @@
 "use client";
 
+import { Image as ImageIcon } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/cn";
 import { applyQuickReply, matchQuickReplies, slashToken, type QuickReply } from "./quickReplies";
@@ -8,8 +9,16 @@ import { applyQuickReply, matchQuickReplies, slashToken, type QuickReply } from 
  * O "/" do campo de resposta (2026-12-07): enquanto o atendente digita um
  * "/atalho", a lista das mensagens rápidas abre acima do campo. ↑/↓ escolhem,
  * Enter ou Tab trocam o atalho pelo texto (não enviam), Esc fecha.
+ *
+ * `onPicked` (2026-12-07): avisa quem usa o campo da mensagem escolhida — a
+ * tela de chats põe a IMAGEM dela como anexo pendente.
  */
-export function useQuickReplyPicker(replies: readonly QuickReply[], draft: string, setDraft: (next: string) => void) {
+export function useQuickReplyPicker(
+  replies: readonly QuickReply[],
+  draft: string,
+  setDraft: (next: string) => void,
+  onPicked?: (reply: QuickReply) => void,
+) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
   const [caret, setCaret] = useState(0);
@@ -32,6 +41,7 @@ export function useQuickReplyPicker(replies: readonly QuickReply[], draft: strin
     setDraft(next.text);
     setCaret(next.caret);
     setHighlight(0);
+    onPicked?.(reply);
     requestAnimationFrame(() => {
       const element = inputRef.current;
       if (!element) return;
@@ -104,7 +114,13 @@ export function useQuickReplyPicker(replies: readonly QuickReply[], draft: strin
           )}
         >
           <span className="shrink-0 font-poppins text-[13px] font-bold text-brand-orange">/{reply.shortcut}</span>
-          <span className="min-w-0 truncate font-poppins text-[13px] text-white/80">{reply.body}</span>
+          <span className="min-w-0 flex-1 truncate font-poppins text-[13px] text-white/80">{reply.body}</span>
+          {reply.image ? (
+            <span className="flex shrink-0 items-center gap-[4px] font-poppins text-[11px] text-white/60">
+              <ImageIcon aria-hidden className="size-[13px]" />
+              imagem
+            </span>
+          ) : null}
         </li>
       ))}
     </ul>

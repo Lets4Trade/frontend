@@ -2,11 +2,13 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { TextField } from "@/components/ui/TextField";
 import { toastOk } from "@/components/ui/Toasts";
 import { cn } from "@/lib/cn";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
+import { AttachImageButton, checkChatImage } from "@/features/support/ChatImage";
+import { quickReplyImageUrl, removeQuickReplyImage, uploadQuickReplyImage } from "./api";
 import { MAX_QUICK_REPLY_BODY, normalizeShortcut, type QuickReply } from "./quickReplies";
 import {
   createQuickReplyAction,
@@ -15,7 +17,19 @@ import {
   type QuickReplyResult,
 } from "./quickReplyActions";
 
-type Draft = { id: string | null; shortcut: string; body: string };
+type Draft = {
+  id: string | null;
+  shortcut: string;
+  body: string;
+  /** Imagem que JÁ está salva (versão), ou `null`. */
+  image: string | null;
+  /** Imagem nova escolhida agora (sobe ao salvar). */
+  file: File | null;
+  /** Tirar a imagem salva ao salvar. */
+  dropImage: boolean;
+};
+
+const EMPTY_DRAFT: Draft = { id: null, shortcut: "", body: "", image: null, file: null, dropImage: false };
 
 /**
  * Mensagens rápidas (2026-12-07, pedido do usuário: "igual no WhatsApp"). O
@@ -48,14 +62,36 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
 
   function save() {
     if (!draft) return;
-    const input = { shortcut: draft.shortcut, body: draft.body };
-    const label = `/${normalizeShortcut(draft.shortcut)}`;
-    if (draft.id) {
-      const id = draft.id;
-      run(() => updateQuickReplyAction(id, input), `${label} salva.`, () => setDraft(null));
-    } else {
-      run(() => createQuickReplyAction(input), `${label} criada.`, () => setDraft(null));
-    }
+    const current = draft;
+    const input = { shortcut: current.shortcut, body: current.body };
+    const label = `/${normalizeShortcut(current.shortcut)}`;
+    setError(undefined);
+    startTransition(async () => {
+      // 1) O texto (server action, com a guarda de cargo).
+      const result = await runAction(
+        () => (current.id ? updateQuickReplyAction(current.id, input) : createQuickReplyAction(input)),
+        { ok: false, message: ACTION_FAILED_MESSAGE },
+      );
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      const id = current.id ?? result.reply?.id;
+      // 2) A imagem (2026-12-07): direto ao backend, como no chat. Se falhar, o
+      // texto já ficou salvo — a pessoa vê o erro e pode tentar de novo.
+      try {
+        if (id && current.file) await uploadQuickReplyImage(id, current.file);
+        else if (id && current.dropImage && current.image) await removeQuickReplyImage(id);
+      } catch (problem) {
+        setError(`${label} salva, mas a imagem não: ${problem instanceof Error ? problem.message : "tente de novo."}`);
+        setDraft(id ? { ...current, id } : current);
+        router.refresh();
+        return;
+      }
+      toastOk(current.id ? `${label} salva.` : `${label} criada.`);
+      setDraft(null);
+      router.refresh();
+    });
   }
 
   function remove(reply: QuickReply) {
@@ -99,7 +135,7 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
           <Dialog.Description className="mt-[10px] font-helvetica text-[15px] leading-[21px] text-brand-placeholder">
             No chat, digite <strong className="text-white">/</strong> e o atalho (ex.:{" "}
             <strong className="text-white">/obg</strong>) e aperte Enter ou Tab: o texto entra no campo de resposta
-            para você revisar antes de enviar.
+            para você revisar antes de enviar. Se a mensagem tiver imagem, ela entra como anexo junto.
             {canEdit ? "" : " Só admin e editor cadastram e editam as mensagens."}
           </Dialog.Description>
 
@@ -120,6 +156,14 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
                   <p className="min-w-0 flex-1 font-poppins text-[13px] leading-[19px] break-words whitespace-pre-wrap text-white/85">
                     {reply.body}
                   </p>
+                  {reply.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- rota privada com cookie: o otimizador não tem a sessão
+                    <img
+                      src={quickReplyImageUrl(reply.id, reply.image)}
+                      alt={`Imagem de /${reply.shortcut}`}
+                      className="size-[56px] shrink-0 rounded-[10px] border border-white/10 object-cover"
+                    />
+                  ) : null}
                   {canEdit ? (
                     <span className="flex shrink-0 gap-[12px]">
                       <button
@@ -127,7 +171,13 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
                         disabled={pending}
                         onClick={() => {
                           setConfirming(null);
-                          setDraft({ id: reply.id, shortcut: reply.shortcut, body: reply.body });
+                          setDraft({
+                            ...EMPTY_DRAFT,
+                            id: reply.id,
+                            shortcut: reply.shortcut,
+                            body: reply.body,
+                            image: reply.image ?? null,
+                          });
                         }}
                         className="font-poppins text-[13px] font-bold text-white/80 hover:text-white disabled:opacity-50"
                       >
@@ -157,7 +207,7 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
             ) : (
               <button
                 type="button"
-                onClick={() => setDraft({ id: null, shortcut: "", body: "" })}
+                onClick={() => setDraft(EMPTY_DRAFT)}
                 className="mt-[16px] h-[44px] rounded-full border border-white/15 px-[20px] font-poppins text-[14px] font-bold text-white transition-colors hover:border-white/30"
               >
                 + Nova mensagem rápida
@@ -226,6 +276,8 @@ function ReplyForm({
         />
       </label>
 
+      <ImagePicker draft={draft} onChange={onChange} />
+
       <div className="flex justify-end gap-[10px]">
         <button
           type="button"
@@ -243,5 +295,58 @@ function ReplyForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Imagem da mensagem rápida (2026-12-07, pedido do usuário). Opcional: no chat,
+ * ela entra como anexo pendente junto com o texto. PNG/JPEG/WebP até 5 MB,
+ * como a imagem do chat (o servidor re-codifica em WebP e tira EXIF).
+ */
+function ImagePicker({ draft, onChange }: { draft: Draft; onChange: (next: Draft) => void }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const preview = useMemo(() => (draft.file ? URL.createObjectURL(draft.file) : null), [draft.file]);
+  useEffect(() => {
+    if (!preview) return;
+    return () => URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  const saved = draft.id && draft.image && !draft.dropImage ? quickReplyImageUrl(draft.id, draft.image) : null;
+  const shown = preview ?? saved;
+
+  return (
+    <div className="flex flex-col gap-[8px]">
+      <span className="font-poppins text-[13px] text-brand-fg-subtle">Imagem (opcional)</span>
+      <div className="flex items-center gap-[12px]">
+        {shown ? (
+          // eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) ou rota privada com cookie
+          <img src={shown} alt="Imagem da mensagem rápida" className="size-[72px] rounded-[12px] border border-white/10 object-cover" />
+        ) : null}
+        <AttachImageButton
+          onPick={(file) => {
+            if (!file) return;
+            const error = checkChatImage(file);
+            setProblem(error);
+            if (!error) onChange({ ...draft, file, dropImage: false });
+          }}
+          className="size-[44px] border border-white/15"
+        />
+        <span className="font-poppins text-[13px] text-white/70">{shown ? "Trocar imagem" : "Anexar imagem"}</span>
+        {shown ? (
+          <button
+            type="button"
+            onClick={() => onChange({ ...draft, file: null, dropImage: Boolean(draft.image) })}
+            className="font-poppins text-[13px] font-bold text-white/50 hover:text-white"
+          >
+            Remover
+          </button>
+        ) : null}
+      </div>
+      {problem ? (
+        <p role="alert" className="font-poppins text-[12px] text-brand-orange">
+          {problem}
+        </p>
+      ) : null}
+    </div>
   );
 }

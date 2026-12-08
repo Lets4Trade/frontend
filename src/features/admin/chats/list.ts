@@ -1,7 +1,7 @@
 import { toPurchase, type ApiPurchase } from "@/features/orders/ordersService";
 import { statusPill, trackNote } from "@/features/orders/PurchaseCard";
 import { apiGet } from "@/lib/serverApi";
-import type { QuickReply } from "./quickReplies";
+import { readQuickReplyImage, type QuickReply } from "./quickReplies";
 import type {
   ChatOrder,
   ChatsQuery,
@@ -89,12 +89,14 @@ export async function getChatOrder(reference: string | null | undefined): Promis
 export async function getQuickReplies(): Promise<QuickReply[]> {
   const result = await apiGet<{ items?: unknown }>("/admin/support/quick-replies");
   const items = result.ok && Array.isArray(result.data?.items) ? result.data.items : [];
-  return items.filter(
-    (item): item is QuickReply =>
-      typeof item === "object" &&
-      item !== null &&
-      typeof (item as QuickReply).id === "string" &&
-      typeof (item as QuickReply).shortcut === "string" &&
-      typeof (item as QuickReply).body === "string",
-  );
+  return items
+    .filter(
+      (item): item is QuickReply =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as QuickReply).id === "string" &&
+        typeof (item as QuickReply).shortcut === "string" &&
+        typeof (item as QuickReply).body === "string",
+    )
+    .map((item) => ({ id: item.id, shortcut: item.shortcut, body: item.body, image: readQuickReplyImage(item.image) }));
 }

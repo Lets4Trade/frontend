@@ -10,7 +10,23 @@ import { ROLE_RANK, isPanelRole, type SessionRole } from "@/features/admin/permi
  * aperta Enter — igual ao WhatsApp Business.
  */
 
-export type QuickReply = { id: string; shortcut: string; body: string };
+export type QuickReply = {
+  id: string;
+  shortcut: string;
+  body: string;
+  /**
+   * Imagem anexada (2026-12-07): versão curta que muda a cada imagem nova (fura
+   * o cache do navegador); `null`/ausente = só texto.
+   */
+  image?: string | null;
+};
+
+/** Versão de imagem que o backend manda (8 primeiros caracteres do uuid). */
+const IMAGE_VERSION = /^[0-9a-f-]{1,8}$/;
+
+export function readQuickReplyImage(value: unknown): string | null {
+  return typeof value === "string" && IMAGE_VERSION.test(value) ? value : null;
+}
 
 /** Espelha `quick-replies.rules.ts` do backend. */
 export const QUICK_REPLY_SHORTCUT = /^[a-z0-9_-]{1,30}$/;
