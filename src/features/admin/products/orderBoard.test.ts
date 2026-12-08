@@ -110,6 +110,14 @@ describe("moveSelectionTo / rangeBetween", () => {
     expect(moveSelectionTo(list, new Set(["d", "b"]), "top")).toEqual(["b", "d", "a", "c"]);
     expect(moveSelectionTo(list, new Set(["a", "c"]), "bottom")).toEqual(["b", "d", "a", "c"]);
   });
+  it("com busca, topo/fim valem para a lista INTEIRA, não só entre os achados (2026-12-07)", () => {
+    // Aba: a, orbe-pc, b, orbe-xbox, c. Busca "orbe" acha os dois; o do Xbox vai ao topo da aba.
+    const tab = ["a", "orbe-pc", "b", "orbe-xbox", "c"];
+    expect(moveSelectionTo(tab, new Set(["orbe-xbox"]), "top")).toEqual(["orbe-xbox", "a", "orbe-pc", "b", "c"]);
+    expect(moveSelectionTo(tab, new Set(["orbe-pc"]), "bottom")).toEqual(["a", "b", "orbe-xbox", "c", "orbe-pc"]);
+    // O jeito antigo (só entre os filtrados) deixava o do Xbox no lugar do do PC, longe do topo.
+    expect(applyVisibleOrder(tab, ["orbe-pc", "orbe-xbox"], ["orbe-xbox", "orbe-pc"])[0]).toBe("a");
+  });
   it("Shift+clique pega o intervalo nos dois sentidos", () => {
     expect(rangeBetween(list, "b", "d")).toEqual(["b", "c", "d"]);
     expect(rangeBetween(list, "d", "b")).toEqual(["b", "c", "d"]);

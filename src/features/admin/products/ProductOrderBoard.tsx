@@ -19,7 +19,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import Image from "next/image";
-import { useMemo, useState, useTransition, type MouseEvent } from "react";
+import { useMemo, useState, useTransition, type KeyboardEvent, type MouseEvent } from "react";
 import { Field, fieldSurface } from "@/components/ui/Field";
 import { SelectField } from "@/components/ui/SelectField";
 import { ServerName, serverIcon } from "../ServerName";
@@ -63,7 +63,7 @@ const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL",
  * colunas — a MESMA largura de fileira da vitrine —, para arrastar.
  *
  * Tudo é rascunho até "SALVAR ORDEM". Além do arrasto (mouse, toque e
- * teclado, pelo `@dnd-kit`, como no Builder), cada card tem "topo" e ←/→:
+ * teclado, pelo `@dnd-kit`, como no Builder), cada card tem "topo", "fim" e ←/→:
  * levar um produto da posição 90 para a primeira fileira arrastando exigiria
  * rolar a tela com o card na mão.
  *
@@ -108,6 +108,11 @@ export function ProductOrderBoard({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // LOCALIZAR (2026-12-07, pedido do usuário: "igual a pesquisa de texto de um
+  // chat do WhatsApp"): a busca deixa de recortar, a lista fica inteira e a
+  // página rola até cada produto achado (‹ anterior · próximo ›).
+  const [locating, setLocating] = useState(false);
+  const [hit, setHit] = useState(0);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -124,7 +129,8 @@ export function ProductOrderBoard({
       ),
     [initial, serverById],
   );
-  const filtered = hasFilters(filters);
+  // Localizando, a busca não recorta: só marca e rola.
+  const filtered = hasFilters(locating ? { ...filters, search: "" } : filters);
 
   // Qual lista está aberta: a da aba (`null`) ou a de uma categoria.
   const scope = orderScope(filters);
@@ -141,8 +147,8 @@ export function ProductOrderBoard({
   const tabDirty = !sameOrder(order, saved);
   const dirty = tabDirty || changedCategories.length > 0;
 
-  // Busca e servidor recortam a lista aberta.
-  const cut = cutFilters(filters);
+  // Busca e servidor recortam a lista aberta (a busca não, se localizando).
+  const cut = cutFilters(locating ? { ...filters, search: "" } : filters);
   const visible = list.filter((id) => {
     const product = byId.get(id);
     return product ? matchesFilters(product, cut, categories) : false;
@@ -150,6 +156,77 @@ export function ProductOrderBoard({
   const position = new Map(list.map((id, index) => [id, index]));
   const categorySavedSet = scope ? new Set(categorySaved[scope] ?? []) : null;
   const selectedVisible = new Set(visible.filter((id) => selected.has(id)));
+  /** Os produtos achados pelo Localizar, na ordem da tela. */
+  const findHits = (search: string, among: readonly string[]) => {
+    if (!search.trim()) return [];
+    const only = { ...EMPTY_FILTERS, search };
+    return among.filter((id) => {
+      const product = byId.get(id);
+      return product ? matchesFilters(product, only, categories) : false;
+    });
+  };
+  const hits = locating ? findHits(filters.search, visible) : [];
+  const hitSet = new Set(hits);
+  const current = hits.length ? hits[Math.min(hit, hits.length - 1)] : null;
+
+  /** Rola até o produto (o card fica no meio da tela, fora da barra fixa). */
+  function scrollToProduct(id: string) {
+    requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-order-id="${window.CSS.escape(id)}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
+  /** Vai para o achado `index` (dá a volta nas pontas, como no WhatsApp). */
+  function goToHit(index: number, list: readonly string[] = hits) {
+    if (list.length === 0) return;
+    const next = ((index % list.length) + list.length) % list.length;
+    setHit(next);
+    scrollToProduct(list[next]);
+  }
+
+  function changeSearch(search: string) {
+    if (!locating) {
+      changeFilters({ search });
+      return;
+    }
+    // Localizando: nada é recortado, então a seleção continua valendo.
+    setFilters((current) => ({ ...current, search }));
+    goToHit(0, findHits(search, visible));
+  }
+
+  /** Localizando: Enter = próximo achado; Shift+Enter = anterior; Esc fecha. */
+  function locateKeys(event: KeyboardEvent<HTMLInputElement>) {
+    if (!locating) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      goToHit(hit + (event.shiftKey ? -1 : 1));
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      toggleLocate();
+    }
+  }
+
+  function toggleLocate() {
+    const next = !locating;
+    setLocating(next);
+    setSelected(new Set());
+    setAnchor(null);
+    if (next) {
+      // O campo da barra fixa recebe o foco: dá para seguir digitando e
+      // apertando Enter sem voltar lá em cima.
+      requestAnimationFrame(() => document.getElementById("ordem-localizar")?.focus());
+      // A lista volta a ficar inteira: os achados são procurados nela.
+      const all = list.filter((id) => {
+        const product = byId.get(id);
+        return product ? matchesFilters(product, { ...cut, search: "" }, categories) : false;
+      });
+      goToHit(0, findHits(filters.search, all));
+    } else {
+      setHit(0);
+    }
+  }
 
   const roots = categories.filter((category) => !category.parentId);
   const children = categories.filter((category) => category.parentId && category.parentId === filters.category);
@@ -184,6 +261,38 @@ export function ProductOrderBoard({
     } else {
       setOrder((current) => applyVisibleOrder(current, visible, next));
     }
+    setMessage(null);
+  }
+
+  /**
+   * TOPO/FIM DE VERDADE (2026-12-07, pedido do usuário: "pesquisar o item que eu
+   * quero, mesmo com vários do mesmo nome em servidores diferentes, e mover pro
+   * topo ou pro fim"). Com busca/servidor/plataforma, "topo" e "fim" levam ao
+   * começo/fim da LISTA INTEIRA aberta (aba ou categoria), não só ao primeiro
+   * lugar entre os filtrados. O arrasto continua entre os filtrados.
+   */
+  function moveToEdge(ids: ReadonlySet<string>, where: "top" | "bottom") {
+    if (ids.size === 0) return;
+    const next = moveSelectionTo(list, ids, where);
+    if (sameOrder(next, list)) return;
+    if (scope) setCategoryDrafts((current) => ({ ...current, [scope]: next }));
+    else setOrder(next);
+    setMessage(null);
+  }
+
+  /**
+   * ← / → do card (2026-12-07, pedido do usuário: "quando eu pesquisava um item
+   * ele não liberava os botões dele"): andam UMA posição na lista INTEIRA. Com a
+   * busca achando um só, ele era o 1º e o último dos achados e os botões ficavam
+   * travados. O arrasto continua entre os filtrados.
+   */
+  function step(id: string, delta: -1 | 1) {
+    const from = list.indexOf(id);
+    const to = from + delta;
+    if (from === -1 || to < 0 || to >= list.length) return;
+    const next = arrayMove(list, from, to);
+    if (scope) setCategoryDrafts((current) => ({ ...current, [scope]: next }));
+    else setOrder(next);
     setMessage(null);
   }
 
@@ -321,16 +430,51 @@ export function ProductOrderBoard({
           </div>
         </div>
 
+        {/* Localizar (2026-12-07): fica na barra FIXA para seguir à mão enquanto
+            a página rola até cada achado, como a busca de um chat do WhatsApp. */}
+        {locating ? (
+          <div className="flex flex-wrap items-center gap-[10px] border-t border-white/10 pt-[12px]">
+            <input
+              id="ordem-localizar"
+              type="search"
+              aria-label="Localizar produto na lista"
+              value={filters.search}
+              onChange={(event) => changeSearch(event.target.value)}
+              onKeyDown={locateKeys}
+              placeholder="Localizar: nome, servidor ou plataforma"
+              maxLength={80}
+              className={cn(fieldSurface(), "h-[40px] w-[320px] max-w-full rounded-full text-[14px]")}
+            />
+            <span role="status" className="min-w-[90px] font-helvetica text-[13px] text-brand-fg-muted">
+              {!filters.search.trim()
+                ? "Digite para localizar"
+                : hits.length
+                  ? `${Math.min(hit, hits.length - 1) + 1} de ${hits.length}`
+                  : "Nenhum achado"}
+            </span>
+            <BarButton onClick={() => goToHit(hit - 1)} disabled={hits.length === 0}>
+              ‹ Anterior
+            </BarButton>
+            <BarButton onClick={() => goToHit(hit + 1)} disabled={hits.length === 0}>
+              Próximo ›
+            </BarButton>
+            <BarButton onClick={toggleLocate}>Fechar</BarButton>
+            <span className="font-helvetica text-[12px] text-brand-fg-subtle">
+              Enter = próximo. Use “topo” ou “fim” no card destacado.
+            </span>
+          </div>
+        ) : null}
+
         {/* Seleção (aparece com 1+ marcado): o que dá para fazer com o grupo. */}
         {selectedVisible.size > 0 ? (
           <div className="flex flex-wrap items-center gap-[10px] border-t border-white/10 pt-[12px]">
             <span className="font-poppins text-[13px] font-bold text-white">
               {selectedVisible.size} {selectedVisible.size === 1 ? "selecionado" : "selecionados"}
             </span>
-            <BarButton onClick={() => reorderVisible(moveSelectionTo(visible, selectedVisible, "top"))}>
+            <BarButton onClick={() => moveToEdge(selectedVisible, "top")}>
               Mover para o topo
             </BarButton>
-            <BarButton onClick={() => reorderVisible(moveSelectionTo(visible, selectedVisible, "bottom"))}>
+            <BarButton onClick={() => moveToEdge(selectedVisible, "bottom")}>
               Mover para o fim
             </BarButton>
             <BarButton onClick={() => setSelected(new Set())}>Limpar seleção</BarButton>
@@ -349,15 +493,32 @@ export function ProductOrderBoard({
         )}
       >
         <Field label="Buscar" htmlFor="ordem-busca" errorId="ordem-busca-erro">
-          <input
-            id="ordem-busca"
-            type="search"
-            value={filters.search}
-            onChange={(event) => changeFilters({ search: event.target.value })}
-            placeholder="Nome, servidor ou plataforma"
-            maxLength={80}
-            className={cn(fieldSurface(), "h-[50px] rounded-full")}
-          />
+          <div className="flex items-center gap-[8px]">
+            <input
+              id="ordem-busca"
+              type="search"
+              value={filters.search}
+              onChange={(event) => changeSearch(event.target.value)}
+              onKeyDown={locateKeys}
+              placeholder={locating ? "Localizar na lista…" : "Nome, servidor ou plataforma"}
+              maxLength={80}
+              className={cn(fieldSurface(), "h-[50px] min-w-0 flex-1 rounded-full")}
+            />
+            <button
+              type="button"
+              onClick={toggleLocate}
+              aria-pressed={locating}
+              title="Localizar: em vez de esconder os outros, rola a página até cada produto achado"
+              className={cn(
+                "h-[50px] shrink-0 rounded-full border px-[16px] font-poppins text-[12px] font-bold transition-colors",
+                locating
+                  ? "border-brand-orange bg-brand-orange/15 text-white"
+                  : "border-white/15 text-white/85 hover:border-brand-orange/60 hover:bg-white/5",
+              )}
+            >
+              Localizar
+            </button>
+          </div>
         </Field>
         {platforms.length > 1 ? (
           <SelectField
@@ -423,7 +584,9 @@ export function ProductOrderBoard({
           <BarButton onClick={() => setSelected(new Set(visible))} disabled={visible.length === 0}>
             Selecionar {filtered ? "filtrados" : "todos"}
           </BarButton>
-          {filtered ? <BarButton onClick={() => changeFilters(EMPTY_FILTERS)}>Limpar filtros</BarButton> : null}
+          {filtered || filters.search ? (
+            <BarButton onClick={() => changeFilters(EMPTY_FILTERS)}>Limpar filtros</BarButton>
+          ) : null}
         </div>
       </div>
       <p className="mt-[10px] pl-[4px] font-helvetica text-[12px] text-brand-fg-subtle">
@@ -438,8 +601,11 @@ export function ProductOrderBoard({
             subcategoria para organizar a ordem própria dela.
           </>
         )}
-        {filtered && (filters.search.trim() || filters.server !== ALL || filters.platform !== ALL)
-          ? " Busca, plataforma e servidor só recortam: a ordem muda entre os filtrados e os outros ficam onde estão."
+        {locating
+          ? " Localizar não esconde nada: rola até cada produto achado (Enter = próximo). Use “topo” e “fim” no card achado."
+          : ""}
+        {filtered && ((!locating && filters.search.trim()) || filters.server !== ALL || filters.platform !== ALL)
+          ? " Busca, plataforma e servidor só recortam: os botões do card (topo, ←, →, fim) andam na lista inteira; arrastar muda a ordem só entre os filtrados."
           : ""}
       </p>
 
@@ -470,14 +636,25 @@ export function ProductOrderBoard({
                     // gravada NELA; o resto segue a ordem da aba.
                     ordered={categorySavedSet ? categorySavedSet.has(id) : product.ordered}
                     unorderedLabel={categorySavedSet ? "Aba" : "A–Z"}
-                    index={index}
-                    last={index === visible.length - 1}
-                    lastIndex={visible.length - 1}
+                    // Topo/fim olham a lista INTEIRA (2026-12-07): com busca, o
+                    // 1º encontrado pode não ser o 1º da aba.
+                    atTop={position.get(id) === 0}
+                    atBottom={position.get(id) === list.length - 1}
                     selected={selected.has(id)}
+                    found={hitSet.has(id) ? (id === current ? "current" : "other") : null}
                     groupCount={id === activeId && dragging ? selectedVisible.size : 0}
                     faded={dragging && id !== activeId && selected.has(id)}
                     onToggle={(event) => toggle(id, event)}
-                    onMove={(to) => move(index, to)}
+                    onStep={(delta) => step(id, delta)}
+                    onEdge={(where) => {
+                      moveToEdge(new Set([id]), where);
+                      // Localizando: a tela acompanha o card até o topo/fim e o
+                      // contador continua nele (vira o 1º ou o último achado).
+                      if (hitSet.has(id)) {
+                        setHit(where === "top" ? 0 : hits.length - 1);
+                        scrollToProduct(id);
+                      }
+                    }}
                   />
                 );
               })}
@@ -526,14 +703,15 @@ function SortableTile({
   position,
   ordered,
   unorderedLabel,
-  index,
-  last,
-  lastIndex,
+  atTop,
+  atBottom,
   selected,
+  found,
   groupCount,
   faded,
   onToggle,
-  onMove,
+  onStep,
+  onEdge,
 }: {
   product: TileProduct;
   /** Posição REAL na lista aberta (aba ou categoria, 0-based), com ou sem recorte. */
@@ -542,18 +720,21 @@ function SortableTile({
   ordered: boolean;
   /** Etiqueta de quem ainda não foi organizado ("A–Z" na aba, "Aba" na categoria). */
   unorderedLabel: string;
-  /** Posição na lista visível (para os botões ←/→/topo). */
-  index: number;
-  last: boolean;
-  /** Índice do último da lista visível (botão "fim", 2026-11-09). */
-  lastIndex: number;
+  /** Já é o 1º / o último da lista INTEIRA (botões topo, ←, → e fim). */
+  atTop: boolean;
+  atBottom: boolean;
   selected: boolean;
+  /** Achado pelo Localizar: o atual ganha destaque forte; os outros, leve. */
+  found: "current" | "other" | null;
   /** Arrastando um grupo: quantos vão junto (mostrado no card que se move). */
   groupCount: number;
   /** Os outros selecionados enquanto o grupo é arrastado. */
   faded: boolean;
   onToggle: (event: { shiftKey?: boolean }) => void;
-  onMove: (to: number) => void;
+  /** Uma posição antes (−1) ou depois (+1) na lista inteira. */
+  onStep: (delta: -1 | 1) => void;
+  /** Leva ao começo/fim da lista inteira, mesmo com filtro. */
+  onEdge: (where: "top" | "bottom") => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: product.id,
@@ -573,10 +754,13 @@ function SortableTile({
   return (
     <li
       ref={setNodeRef}
+      data-order-id={product.id}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "relative flex flex-col rounded-[18px] border bg-brand-surface p-[10px] transition-opacity",
         selected ? "border-brand-orange ring-2 ring-brand-orange/50" : firstRow ? "border-brand-orange/60" : "border-white/10",
+        found === "current" && "ring-4 ring-brand-rating shadow-[0_0_28px_rgba(255,200,0,0.35)]",
+        found === "other" && "ring-2 ring-brand-rating/45",
         isDragging && "z-10 shadow-[0_16px_40px_rgba(0,0,0,.6)]",
         faded && "opacity-40",
       )}
@@ -663,18 +847,18 @@ function SortableTile({
       </label>
 
       <div className="mt-[8px] flex gap-[6px]">
-        <TileButton onClick={() => onMove(0)} disabled={index === 0} label="Levar para o topo">
+        <TileButton onClick={() => onEdge("top")} disabled={atTop} label="Levar para o topo">
           topo
         </TileButton>
-        <TileButton onClick={() => onMove(index - 1)} disabled={index === 0} label="Uma posição antes">
+        <TileButton onClick={() => onStep(-1)} disabled={atTop} label="Uma posição antes">
           ←
         </TileButton>
-        <TileButton onClick={() => onMove(index + 1)} disabled={last} label="Uma posição depois">
+        <TileButton onClick={() => onStep(1)} disabled={atBottom} label="Uma posição depois">
           →
         </TileButton>
-        {/* "fim" (2026-11-09, pedido do usuário): o par do "topo". Com filtro,
-            vai para o último lugar entre os filtrados, como o "topo". */}
-        <TileButton onClick={() => onMove(lastIndex)} disabled={last} label="Levar para o fim">
+        {/* "fim" (2026-11-09, pedido do usuário): o par do "topo". Desde
+            2026-12-07, com filtro, vai para o fim da lista inteira. */}
+        <TileButton onClick={() => onEdge("bottom")} disabled={atBottom} label="Levar para o fim">
           fim
         </TileButton>
       </div>
