@@ -17,8 +17,10 @@ const POLL_MS = 5000;
  * o que o SERVIDOR sabe, e o servidor fica sabendo pelo webhook da Cielo: se o
  * webhook falhar (URL/segredo errados no painel, API fora no instante do aviso),
  * sem esta conferência a tela ficaria parada até o PIX vencer. `0` desliga.
+ * 10 s (2026-12-08): com 30 s, sem webhook, o PIX pago demorava mais que no
+ * polling antigo de 5 s.
  */
-const SAFETY_POLL_MS = 30_000;
+const SAFETY_POLL_MS = 10_000;
 
 /** Só o alfabeto do base64 — o QR vai para um `src` de imagem. */
 const BASE64 = /^[A-Za-z0-9+/=]+$/;
@@ -35,7 +37,8 @@ const BASE64 = /^[A-Za-z0-9+/=]+$/;
  *
  * Consulta periódica (`/status`, que pergunta à Cielo) é só FALLBACK:
  * - socket fora do ar → a cada 5 s, como era antes;
- * - socket no ar → conferência a cada 30 s, para o caso de o webhook não chegar.
+ * - socket no ar → conferência a cada 10 s, para o caso de o webhook não chegar;
+ * - e uma consulta logo ao abrir a tela.
  * Também relê ao reconectar o socket (o sinal pode ter se perdido na queda) e
  * ao voltar para a aba (cliente voltando do app do banco). Aba escondida não
  * consulta.
@@ -86,6 +89,16 @@ export function PaymentStatusClient({ initial }: { initial: PaymentView }) {
     }, every);
     return () => window.clearInterval(timer);
   }, [pending, live, refresh]);
+
+  // Ao abrir: o servidor entregou o estado do BANCO; pergunta à Cielo já, sem
+  // esperar o primeiro intervalo (cliente que pagou e voltou/recarregou).
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => void refresh(), 0);
+    return () => window.clearTimeout(timer);
+    // Só na montagem: depois, socket e intervalos cuidam.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Voltou para a aba (ex.: pagou no app do banco no mesmo celular): relê já.
   useEffect(() => {
