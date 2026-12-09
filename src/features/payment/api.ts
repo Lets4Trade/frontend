@@ -31,12 +31,12 @@ export type PayRequest =
        * Cartão digitado; `saveCard` = a caixa "salvar" marcada (2026-11-02);
        * `threeDs` = o que a verificação do banco devolveu (2026-11-27).
        */
-      | { card: CardPayload; saveCard?: boolean; threeDs?: ThreeDsPayload }
+      | { card: CardPayload; saveCard?: boolean; threeDs?: ThreeDsPayload; threeDsSkip?: ThreeDsSkipReason }
       /**
        * Cartão tokenizado no navegador pelo Silent Order Post (2026-11-27): o
        * número foi direto à Braspag; aqui só o token e o que pode trafegar.
        */
-      | { sop: SopCardPayload; saveCard?: boolean; threeDs?: ThreeDsPayload }
+      | { sop: SopCardPayload; saveCard?: boolean; threeDs?: ThreeDsPayload; threeDsSkip?: ThreeDsSkipReason }
       /** Cartão salvo: o `id` da lista e o CVV — o token fica no backend. */
       | { savedCard: { id: string; cvv: string } }
     ))
@@ -45,6 +45,9 @@ export type PayRequest =
       card: CardPayload;
       threeDs: ThreeDsPayload;
     };
+
+/** Por que o cartão digitado seguiu sem 3DS — só para o log do backend (2026-12-09). */
+export type ThreeDsSkipReason = "unenrolled" | "no_cavv" | "disabled" | "unsupported_brand" | "token_error" | "sdk_error";
 
 export type CardPayload = { holder: string; number: string; expiry: string; cvv: string };
 

@@ -33,9 +33,10 @@ import {
   type PaymentCallResult,
   type SopCardPayload,
   type ThreeDsPayload,
+  type ThreeDsSkipReason,
 } from "@/features/payment/api";
 import { SopError, tokenizeCard } from "@/features/payment/silentOrderPost";
-import { authenticateCredit, ThreeDsError } from "@/features/payment/threeDs";
+import { authenticateCredit, ThreeDsError, type ThreeDsErrorCode } from "@/features/payment/threeDs";
 import {
   cartSignature,
   clearPendingPayment,
@@ -158,9 +159,12 @@ export function CheckoutClient({
 
   const [method, setMethod] = useState<Method>("pix");
   // Cartão salvo (2026-11-02): já vem escolhido o último usado, se válido.
-  const [cards, setCards] = useState<SavedCard[]>(savedCards);
+  // Crédito só com 3DS (2026-12-09, pedido do usuário): o cartão salvo não tem
+  // número no navegador para a verificação do banco, então sai do checkout (o
+  // backend também recusa). Voltar = `SAVED_CARDS_ENABLED = true`.
+  const [cards, setCards] = useState<SavedCard[]>(SAVED_CARDS_ENABLED ? savedCards : []);
   const [cardChoice, setCardChoice] = useState<string>(
-    () => savedCards.find((card) => !card.expired)?.id ?? NEW_CARD,
+    () => (SAVED_CARDS_ENABLED ? savedCards.find((card) => !card.expired)?.id : undefined) ?? NEW_CARD,
   );
   const [saveCard, setSaveCard] = useState(false);
   const usingSavedCard =
@@ -224,6 +228,10 @@ export function CheckoutClient({
   const coins = useCoins ? maxCoins : 0;
   const discount = coins * coinCents;
   const total = Math.max(subtotal - couponTotal - discount, 0);
+  // Pedido sem custo (cupom ou coins cobrindo tudo, 2026-12-09, pedido do
+  // usuário): não passa pelo gateway. O backend já cria a cobrança PAGA e o
+  // pedido APROVADO; aqui some a escolha de pagamento e os dados do cartão.
+  const freeOrder = items.length > 0 && total === 0;
 
   /**
    * Brinde por jogo (2026-10-12) sobre o que cada jogo PAGA: as coins
@@ -281,7 +289,7 @@ export function CheckoutClient({
     const data = new FormData(event.currentTarget);
     const read = (name: string) => String(data.get(name) ?? "");
 
-    const schema = method === "pix" ? pixSchema : usingSavedCard ? savedCardSchema : cardSchema;
+    const schema = freeOrder || method === "pix" ? pixSchema : usingSavedCard ? savedCardSchema : cardSchema;
     const parsed = schema.safeParse({
       holder: read("holder"),
       number: read("number"),
@@ -357,13 +365,22 @@ export function CheckoutClient({
         handleCheckoutError(created.reason, created.message);
         return;
       }
-      // Carrinho coberto inteiro por coins: nada a cobrar.
+      // Carrinho coberto inteiro por coins ou cupom: nada a cobrar, nada de gateway.
       if (created.payment.status === "PAID") {
         goToPayment(created.payment.id);
         return;
       }
       pending = { ...created.payment, signature };
       savePendingPayment(pending);
+    }
+
+    // A tela achou que era sem custo e o backend (quem decide) cobrou algo — o
+    // cupom pode ter esgotado no caminho. Sem dados de pagamento na tela: para
+    // e mostra a forma de pagamento de novo, sem chamar o gateway.
+    if (freeOrder) {
+      setIsSubmitting(false);
+      setFormError("O valor do pedido mudou. Confira o total e escolha a forma de pagamento.");
+      return;
     }
 
     const card =
@@ -381,11 +398,13 @@ export function CheckoutClient({
     // por fraude passa ao emissor. Só cartão DIGITADO: o salvo não tem número
     // no navegador para o MPI.
     //
-    // Trade-off: só a RECUSA do banco para a compra. Verificação indisponível
-    // (token, script, bandeira fora do programa) segue sem 3DS — no crédito ele
-    // é proteção a mais, e travar toda venda por uma falha da verificação seria
-    // pior que vender sem ela. O antifraude da Cielo continua valendo.
+    // Desde 2026-12-09 (pedido do usuário) NÃO há crédito sem 3DS: sem CAVV o
+    // pedido vai com o motivo (`threeDsSkip`) e o BACKEND recusa antes da Cielo,
+    // com a mensagem de tela e o motivo no log.
     let threeDs: ThreeDsPayload | undefined;
+    // Por que seguiu sem 3DS, para o log do backend (2026-12-09: venda real
+    // aprovada "sem 3DS" e nada dizia o motivo).
+    let threeDsSkip: ThreeDsSkipReason | undefined;
     if (method !== "pix" && !usingSavedCard) {
       try {
         const auth = await authenticateCredit({
@@ -397,12 +416,14 @@ export function CheckoutClient({
           installments: effectiveInstallments,
         });
         if (auth.cavv) threeDs = auth;
+        else threeDsSkip = auth.eci ? "unenrolled" : "no_cavv";
       } catch (error) {
         if (error instanceof ThreeDsError && error.code === "FAILURE") {
           setIsSubmitting(false);
           setFormError(error.message);
           return;
         }
+        threeDsSkip = error instanceof ThreeDsError ? SKIP_REASON[error.code] : "sdk_error";
       }
     }
 
@@ -465,6 +486,7 @@ export function CheckoutClient({
                   installments: effectiveInstallments,
                   saveCard,
                   ...(threeDs ? { threeDs } : {}),
+                  ...(threeDsSkip ? { threeDsSkip } : {}),
                 })
               : await payPayment(pending.id, {
                   method: "CREDIT_CARD",
@@ -472,6 +494,7 @@ export function CheckoutClient({
                   installments: effectiveInstallments,
                   saveCard,
                   ...(threeDs ? { threeDs } : {}),
+                  ...(threeDsSkip ? { threeDsSkip } : {}),
                 });
     } catch {
       setIsSubmitting(false);
@@ -598,6 +621,16 @@ export function CheckoutClient({
           </h1>
           <div aria-hidden className="mt-[15px] h-px w-full bg-white/25" />
 
+          {freeOrder ? (
+            <p
+              role="status"
+              className="mt-[23px] rounded-2xl border border-[#32bcad]/40 bg-[#32bcad]/10 px-4 py-3 font-helvetica text-[14px] leading-[20px] text-white"
+            >
+              <strong className="font-bold">Pedido sem custo.</strong> Nada a pagar: o pedido é confirmado na hora, sem
+              PIX nem cartão.
+            </p>
+          ) : (
+            <>
           {/* PIX primeiro (2026-10-27), cada forma com o selo do custo: "sem
               taxa" em verde no PIX e o percentual discreto no crédito. */}
           <fieldset className="mt-[23px] flex flex-wrap gap-x-[28px] gap-y-[14px]">
@@ -624,8 +657,10 @@ export function CheckoutClient({
               }
             />
           </fieldset>
+            </>
+          )}
 
-          {method !== "pix" ? (
+          {!freeOrder && method !== "pix" ? (
             <div className="mt-[28px] flex flex-col gap-[25px]">
               {cards.length > 0 ? (
                 <SavedCardPicker cards={cards} value={cardChoice} onChange={setCardChoice} onRemoved={forgetCard} />
@@ -687,7 +722,7 @@ export function CheckoutClient({
                     error={fieldErrors.cvv}
                   />
                 </div>
-                  <SaveCardCheckbox checked={saveCard} onChange={setSaveCard} />
+                  {SAVED_CARDS_ENABLED ? <SaveCardCheckbox checked={saveCard} onChange={setSaveCard} /> : null}
                 </>
               )}
               <SelectField
@@ -702,7 +737,7 @@ export function CheckoutClient({
                 Taxa de {CREDIT_CARD_FEE_BPS / 100}% no cartão de crédito ({formatCents(fee)}). No PIX não há taxa.
               </p>
             </div>
-          ) : (
+          ) : freeOrder ? null : (
             <p className="mt-[28px] rounded-[15px] border border-white/10 bg-[image:var(--brand-surface-fill)] px-[25px] py-[20px] font-helvetica text-[16px] leading-[24px] text-brand-fg-muted">
               Ao confirmar, geramos o QR Code do PIX. Você tem 30 minutos para
               pagar, e a aprovação é automática.
@@ -764,7 +799,7 @@ export function CheckoutClient({
             disabled={isSubmitting || !hydrated || items.length === 0 || missingForMinimum > 0}
             className="mt-[26px] flex h-[50px] w-full items-center justify-center rounded-full border border-[var(--brand-stroke-soft)] bg-[image:var(--brand-orange-gradient)] font-poppins text-[16px] font-bold tracking-[0.16px] text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSubmitting ? "PROCESSANDO..." : `PAGAR ${formatCents(charge)}`}
+            {isSubmitting ? "PROCESSANDO..." : freeOrder ? "CONFIRMAR PEDIDO" : `PAGAR ${formatCents(charge)}`}
           </button>
 
           {whatsappHref ? (
@@ -961,6 +996,18 @@ export function CheckoutClient({
  * servidor. Desligar = `false`.
  */
 const CREDIT_CARD_ENABLED = true;
+
+/** Cartão salvo fora enquanto o crédito exige 3DS (2026-12-09). */
+const SAVED_CARDS_ENABLED = false;
+
+/** Erro da verificação → motivo no log do backend (FAILURE para a compra antes). */
+const SKIP_REASON: Record<ThreeDsErrorCode, ThreeDsSkipReason> = {
+  FAILURE: "sdk_error",
+  DISABLED: "disabled",
+  UNSUPPORTED_BRAND: "unsupported_brand",
+  TOKEN_ERROR: "token_error",
+  SDK_ERROR: "sdk_error",
+};
 
 function MethodRadio({
   label,
