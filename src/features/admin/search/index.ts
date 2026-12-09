@@ -31,6 +31,7 @@ export type SearchEntry = {
 type Gated = SearchEntry & { area: PanelArea };
 
 const ACTIONS: readonly Gated[] = [
+  { id: "acao:dashboard", title: "Dashboard de vendas", where: "Ação", href: "/admin/dashboard", keywords: ["dashboard", "resumo", "faturamento", "relatório", "gráfico", "vendido", "pix", "cartão", "csv"], area: "dashboard" },
   { id: "acao:novo-produto", title: "Cadastrar produto", where: "Ação", href: "/admin/produtos/novo", keywords: ["novo", "criar", "adicionar"], area: "catalog" },
   { id: "acao:precos", title: "Editar preços", where: "Ação", href: "/admin/produtos/precos", keywords: ["preço", "valor", "lote", "tabela"], area: "catalog" },
   { id: "acao:cupons", title: "Cupons de desconto", where: "Ação", href: "/admin/cupons", keywords: ["cupom", "cupons", "desconto", "promoção", "código", "voucher"], area: "promotions" },

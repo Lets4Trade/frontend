@@ -11,9 +11,9 @@ describe("menu do painel em grupos (2026-11-03)", () => {
     for (const item of ADMIN_NAV) expect(keys).toContain(item.group);
   });
 
-  it("ADMIN vê os 4 grupos com os 11 itens", () => {
+  it("ADMIN vê os 4 grupos com os 12 itens", () => {
     expect(shape("ADMIN")).toEqual([
-      ["Vendas", ["Vendas e pedidos", "Propostas", "Chats"]],
+      ["Vendas", ["Dashboard", "Vendas e pedidos", "Propostas", "Chats"]],
       ["Catálogo", ["Produtos", "Cupons", "Jogos"]],
       ["Site", ["Páginas", "Blog", "Configurações"]],
       ["Sistema", ["Usuários", "Logs"]],

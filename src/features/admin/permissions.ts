@@ -22,7 +22,16 @@
 export type SessionRole = "ADMIN" | "EDITOR" | "SUPPORT" | "WRITER" | "USER";
 export type PanelRole = Exclude<SessionRole, "USER">;
 
-export type PanelArea = "content" | "blog" | "catalog" | "orders" | "support" | "promotions" | "users" | "logs";
+export type PanelArea =
+  | "content"
+  | "blog"
+  | "catalog"
+  | "orders"
+  | "support"
+  | "promotions"
+  | "users"
+  | "logs"
+  | "dashboard";
 
 export const AREA_ROLES: Record<PanelArea, readonly PanelRole[]> = {
   content: ["ADMIN", "EDITOR"],
@@ -35,6 +44,9 @@ export const AREA_ROLES: Record<PanelArea, readonly PanelRole[]> = {
   promotions: ["ADMIN"],
   users: ["ADMIN"],
   logs: ["ADMIN"],
+  // Dashboard de vendas (2026-12-09): faturamento da loja — só ADMIN, como no
+  // `@Roles('ADMIN')` de `/admin/dashboard` no backend.
+  dashboard: ["ADMIN"],
 };
 
 export function isPanelRole(role: SessionRole | null | undefined): role is PanelRole {

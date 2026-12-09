@@ -60,6 +60,9 @@ export function adminNavSections(canSee: (area: PanelArea) => boolean): AdminNav
 }
 
 export const ADMIN_NAV: readonly AdminNavItem[] = [
+  // NÃO está no Figma (2026-12-09, pedido do usuário): resumo de vendas com
+  // gráficos — total por data, Pix x Cartão e a lista com o total. Só ADMIN.
+  { label: "Dashboard", href: "/admin/dashboard", match: ["/admin/dashboard"], area: "dashboard", group: "vendas" },
   {
     label: "Vendas e pedidos",
     href: "/admin/pedidos",

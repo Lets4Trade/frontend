@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canAccess, isPanelRole, panelHome, type PanelArea } from "./permissions";
 
-const AREAS: PanelArea[] = ["content", "blog", "catalog", "orders", "support", "promotions", "users", "logs"];
+const AREAS: PanelArea[] = ["content", "blog", "catalog", "orders", "support", "promotions", "users", "logs", "dashboard"];
 const allowed = (role: Parameters<typeof canAccess>[0]) => AREAS.filter((area) => canAccess(role, area));
 
 describe("níveis do painel (2026-10-16)", () => {
