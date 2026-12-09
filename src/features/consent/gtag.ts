@@ -125,6 +125,9 @@ export function initGoogleTag(ids: string[], choices: ConsentChoices, gtmId: str
     w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
     gtmStarted = true;
   }
+  // Compra que chegou antes do Google estar pronto (ver `trackPurchase`).
+  const queued = waiting.splice(0);
+  for (const purchase of queued) trackPurchase(purchase);
 }
 
 export function updateGoogleConsent(choices: ConsentChoices): void {
@@ -135,6 +138,14 @@ export function updateGoogleConsent(choices: ConsentChoices): void {
 }
 
 const sent = new Set<string>();
+/**
+ * Compras que chegaram ANTES do `initGoogleTag` (2026-12-08). Abrir ou
+ * recarregar a tela do pagamento já aprovado monta a tela antes do Google tag
+ * (o efeito dela roda primeiro, e o consentimento só é lido depois da
+ * hidratação): sem a fila, o `purchase` se perdia. Sem consentimento a fila
+ * nunca é enviada — fica só na memória da aba.
+ */
+const waiting: { id: string; amountCents: number }[] = [];
 
 /**
  * Compra aprovada → evento `purchase` (GA4) + conversão de compra (Ads). Com
@@ -145,18 +156,27 @@ const sent = new Set<string>();
  */
 export function trackPurchase({ id, amountCents }: { id: string; amountCents: number }): void {
   const w = window as GtagWindow;
-  if (!w.gtag || sent.has(id)) return;
+  if (sent.has(id)) return;
+  if (!w.gtag) {
+    if (!waiting.some((p) => p.id === id)) waiting.push({ id, amountCents });
+    return;
+  }
   sent.add(id);
   const value = Math.round(amountCents) / 100;
-  w.gtag("event", "purchase", { transaction_id: id, value, currency: "BRL" });
-  const conversion = purchaseConversion();
-  if (conversion) {
-    w.gtag("event", "conversion", { send_to: conversion, transaction_id: id, value, currency: "BRL" });
-  }
+  // Com GTM, a compra é DO CONTÊINER (2026-12-08): vai só o evento da camada de
+  // dados. O `gtag('event','purchase')` aparecia no Tag Assistant como um segundo
+  // "purchase" que não aciona tag nenhuma (só manda hit à Tag do Google) e
+  // confundia o teste — além do risco de contar a compra também por ele.
   if (gtmStarted) {
     // `ecommerce: null` antes: o GTM mescla objetos, e um e-commerce anterior vazaria neste.
     w.dataLayer!.push({ ecommerce: null });
     w.dataLayer!.push({ event: "purchase", ecommerce: { transaction_id: id, value, currency: "BRL" } });
+    return;
+  }
+  w.gtag("event", "purchase", { transaction_id: id, value, currency: "BRL" });
+  const conversion = purchaseConversion();
+  if (conversion) {
+    w.gtag("event", "conversion", { send_to: conversion, transaction_id: id, value, currency: "BRL" });
   }
 }
 
@@ -164,16 +184,26 @@ export function trackPurchase({ id, amountCents }: { id: string; amountCents: nu
  * Clique num link do WhatsApp → conversão "Clicou no Botão de WhatsApp" (Ads).
  * Sem gtag carregado (sem ID ou sem consentimento) não faz nada. Cada clique
  * conta; "uma por clique do anúncio" é escolha da conversão, lá no Ads.
+ *
+ * Com GTM, a conversão é DO CONTÊINER (2026-12-08): o GTM-W4KMWRR6 tem a tag
+ * de conversão do Ads no clique em link `wa.me`, e mandar também daqui contava
+ * cada clique DUAS vezes (visto na rede: dois `pagead/conversion` com o mesmo
+ * rótulo). Aqui vai só o `whatsapp_click` para o dataLayer. Sem GTM, o código
+ * manda a conversão sozinho, como antes.
  */
 export function trackWhatsappClick(): void {
   const w = window as GtagWindow;
   if (!w.gtag) return;
+  if (gtmStarted) {
+    w.dataLayer!.push({ event: "whatsapp_click" });
+    return;
+  }
   const conversion = whatsappConversion();
   if (conversion) w.gtag("event", "conversion", { send_to: conversion });
-  if (gtmStarted) w.dataLayer!.push({ event: "whatsapp_click" });
 }
 
 /** Só para testes: o GTM "iniciado" vive no módulo. */
 export function resetGoogleTagForTests(): void {
   gtmStarted = false;
+  waiting.length = 0;
 }

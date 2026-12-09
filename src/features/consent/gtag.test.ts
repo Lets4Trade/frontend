@@ -66,6 +66,15 @@ describe("WhatsApp", () => {
     vi.unstubAllEnvs();
   });
 
+  it("com GTM, a conversão fica com o contêiner: o clique vai só ao dataLayer (sem contar duas vezes)", () => {
+    vi.stubEnv("NEXT_PUBLIC_GOOGLE_ADS_WHATSAPP", "AW-16966090420/LuhICPulkL4aELT9h5o_");
+    initGoogleTag(["AW-16966090420"], { measurement: false, media: false, marketing: true }, "GTM-W4KMWRR6");
+    trackWhatsappClick();
+    expect(calls().some((args) => args[0] === "event" && args[1] === "conversion")).toBe(false);
+    expect(objects().some((o) => o.event === "whatsapp_click")).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
   it("sem consentimento (sem gtag), o clique não vai a lugar nenhum", () => {
     trackWhatsappClick();
     expect(w.dataLayer).toBeUndefined();
@@ -95,6 +104,29 @@ describe("Tag Manager", () => {
       { ecommerce: null },
       { event: "purchase", ecommerce: { transaction_id: "pay-b", value: 65.2, currency: "BRL" } },
     ]);
+  });
+});
+
+describe("compra antes do Google pronto", () => {
+  it("tela do pagamento aberta já aprovada: o purchase espera o init e sai uma vez", () => {
+    trackPurchase({ id: "pay-cedo", amountCents: 3990 });
+    trackPurchase({ id: "pay-cedo", amountCents: 3990 });
+    expect(w.dataLayer).toBeUndefined();
+
+    initGoogleTag([], { measurement: true, media: false, marketing: true }, "GTM-P2RKWV2G");
+    const purchases = objects().filter((o) => o.event === "purchase");
+    expect(purchases).toEqual([
+      { event: "purchase", ecommerce: { transaction_id: "pay-cedo", value: 39.9, currency: "BRL" } },
+    ]);
+  });
+
+  it("com GTM, a compra vai só pela camada de dados (sem gtag event purchase/conversion)", () => {
+    vi.stubEnv("NEXT_PUBLIC_GOOGLE_ADS_PURCHASE", "AW-16966090420/KmBjCMmhn8gdELT9h5o_");
+    initGoogleTag([], { measurement: true, media: false, marketing: true }, "GTM-P2RKWV2G");
+    trackPurchase({ id: "pay-gtm", amountCents: 1000 });
+    expect(calls().some((args) => args[0] === "event")).toBe(false);
+    expect(objects().filter((o) => o.event === "purchase")).toHaveLength(1);
+    vi.unstubAllEnvs();
   });
 });
 
