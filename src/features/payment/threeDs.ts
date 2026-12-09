@@ -33,6 +33,8 @@ export class ThreeDsError extends Error {
   constructor(
     readonly code: ThreeDsErrorCode,
     message: string,
+    /** O que o SDK/banco disse (ReturnCode/ReturnMessage, exceção) — só para o log do backend. */
+    readonly detail?: string,
   ) {
     super(message);
     this.name = "ThreeDsError";
@@ -180,11 +182,11 @@ function runSdk(
       observer.disconnect();
       done();
     };
-    const fail = (code: ThreeDsErrorCode, message: string) =>
-      finish(() => reject(new ThreeDsError(code, message)));
+    const fail = (code: ThreeDsErrorCode, message: string, detail?: string) =>
+      finish(() => reject(new ThreeDsError(code, message, detail)));
 
     const timeout = setTimeout(
-      () => fail("SDK_ERROR", "A verificação do banco demorou demais. Tente de novo."),
+      () => fail("SDK_ERROR", "A verificação do banco demorou demais. Tente de novo.", "timeout"),
       GLOBAL_TIMEOUT_MS,
     );
 
@@ -216,7 +218,7 @@ function runSdk(
 
     const authenticate = () => {
       if (typeof window.bpmpi_authenticate !== "function") {
-        fail("SDK_ERROR", "Não conseguimos carregar a verificação do banco.");
+        fail("SDK_ERROR", "Não conseguimos carregar a verificação do banco.", "bpmpi_authenticate ausente");
         return;
       }
       try {
@@ -228,7 +230,7 @@ function runSdk(
           setTimeout(() => !settled && authenticate(), 1000);
           return;
         }
-        fail("SDK_ERROR", "Erro na verificação do banco. Tente de novo.");
+        fail("SDK_ERROR", "Erro na verificação do banco. Tente de novo.", `exceção: ${String((error as Error)?.message ?? error)}`);
       }
     };
 
@@ -255,17 +257,19 @@ function runSdk(
         const d = detail<{ Eci?: string }>(event);
         finish(() => resolve({ eci: String(d.Eci ?? "") }));
       },
-      onFailure: () => fail("FAILURE", messages.failure),
+      onFailure: () => fail("FAILURE", messages.failure, "onFailure"),
       onDisabled: () => fail("DISABLED", messages.disabled),
       onUnsupportedBrand: () => fail("UNSUPPORTED_BRAND", messages.brand),
       onError: (event: unknown) => {
-        const d = detail<{ ReturnMessage?: string }>(event);
+        const d = detail<{ ReturnCode?: string; ReturnMessage?: string }>(event);
         if (!cardinalRetried && /Cardinal is not defined/i.test(String(d?.ReturnMessage ?? ""))) {
           cardinalRetried = true;
           setTimeout(() => !settled && authenticate(), 1000);
           return;
         }
-        fail("SDK_ERROR", "Erro na verificação do banco. Tente de novo.");
+        // Diagnóstico (2026-12-09): venda real recusada com "sdk_error" e nada
+        // dizia o porquê. Vai o código e o texto do SDK, nunca dado do cartão.
+        fail("SDK_ERROR", "Erro na verificação do banco. Tente de novo.", `onError ${d?.ReturnCode ?? "-"}: ${d?.ReturnMessage ?? "-"}`);
       },
     });
 

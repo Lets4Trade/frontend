@@ -405,6 +405,7 @@ export function CheckoutClient({
     // Por que seguiu sem 3DS, para o log do backend (2026-12-09: venda real
     // aprovada "sem 3DS" e nada dizia o motivo).
     let threeDsSkip: ThreeDsSkipReason | undefined;
+    let threeDsDetail: string | undefined;
     if (method !== "pix" && !usingSavedCard) {
       try {
         const auth = await authenticateCredit({
@@ -424,6 +425,9 @@ export function CheckoutClient({
           return;
         }
         threeDsSkip = error instanceof ThreeDsError ? SKIP_REASON[error.code] : "sdk_error";
+        threeDsDetail = (error instanceof ThreeDsError ? error.detail : String((error as Error)?.message ?? error))
+          ?.replace(/\d{6,}/g, "#")
+          .slice(0, 200);
       }
     }
 
@@ -487,6 +491,7 @@ export function CheckoutClient({
                   saveCard,
                   ...(threeDs ? { threeDs } : {}),
                   ...(threeDsSkip ? { threeDsSkip } : {}),
+                  ...(threeDsDetail ? { threeDsDetail } : {}),
                 })
               : await payPayment(pending.id, {
                   method: "CREDIT_CARD",
@@ -495,6 +500,7 @@ export function CheckoutClient({
                   saveCard,
                   ...(threeDs ? { threeDs } : {}),
                   ...(threeDsSkip ? { threeDsSkip } : {}),
+                  ...(threeDsDetail ? { threeDsDetail } : {}),
                 });
     } catch {
       setIsSubmitting(false);
