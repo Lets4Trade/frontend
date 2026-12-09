@@ -6,11 +6,19 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatBrl as formatCents, paidOrderHref } from "@/features/payment/types";
 import { trackPurchase } from "@/features/consent/gtag";
+import { useSupportSocket } from "@/features/support/socket";
 import { fetchPaymentStatus, payPayment, sandboxPayPix } from "./api";
 import type { PaymentView } from "./types";
 
-/** De quanto em quanto tempo a tela pergunta "já pagou?". */
+/** Fallback: socket fora do ar → a tela pergunta "já pagou?" nesse ritmo. */
 const POLL_MS = 5000;
+/**
+ * Socket no ar → só uma conferência de segurança nesse ritmo. O socket só sabe
+ * o que o SERVIDOR sabe, e o servidor fica sabendo pelo webhook da Cielo: se o
+ * webhook falhar (URL/segredo errados no painel, API fora no instante do aviso),
+ * sem esta conferência a tela ficaria parada até o PIX vencer. `0` desliga.
+ */
+const SAFETY_POLL_MS = 30_000;
 
 /** Só o alfabeto do base64 — o QR vai para um `src` de imagem. */
 const BASE64 = /^[A-Za-z0-9+/=]+$/;
@@ -19,10 +27,18 @@ const BASE64 = /^[A-Za-z0-9+/=]+$/;
  * Coluna esquerda de `/pagamento/[id]` (2026-09-24): o que fazer AGORA com este
  * pagamento.
  *
- * Enquanto está PENDENTE (PIX gerado, cartão em análise, débito no banco), a
- * tela pergunta ao backend a cada 5 s — e o backend pergunta à Cielo. O webhook
- * também confirma; a consulta existe porque o aviso pode atrasar, e quem está
- * olhando o QR não pode ficar esperando por ele. Aba escondida não consulta.
+ * Enquanto está PENDENTE (PIX gerado, cartão em análise), a confirmação chega
+ * pelo WEBSOCKET (2026-12-08, pedido do usuário): o webhook da Cielo confirma no
+ * servidor, o servidor manda o sinal `pedidos` para a sala do dono e a tela relê
+ * na hora. É o mesmo socket do chat (um por aba), nenhuma conexão nova; o sinal
+ * não leva dado — a leitura é a rota autenticada de sempre.
+ *
+ * Consulta periódica (`/status`, que pergunta à Cielo) é só FALLBACK:
+ * - socket fora do ar → a cada 5 s, como era antes;
+ * - socket no ar → conferência a cada 30 s, para o caso de o webhook não chegar.
+ * Também relê ao reconectar o socket (o sinal pode ter se perdido na queda) e
+ * ao voltar para a aba (cliente voltando do app do banco). Aba escondida não
+ * consulta.
  */
 export function PaymentStatusClient({ initial }: { initial: PaymentView }) {
   const [payment, setPayment] = useState(initial);
@@ -30,18 +46,55 @@ export function PaymentStatusClient({ initial }: { initial: PaymentView }) {
   const [busy, setBusy] = useState(false);
 
   const pending = payment.status === "PENDING";
+  const { socket, status: socketStatus } = useSupportSocket(pending);
+  const live = socketStatus === "online";
 
   const refresh = useCallback(async () => {
     const result = await fetchPaymentStatus(payment.id);
     if (result.ok) setPayment(result.payment);
   }, [payment.id]);
 
+  // Principal: sinal do servidor pelo socket (agrupado em 300 ms).
+  useEffect(() => {
+    if (!pending || !socket) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let connectedOnce = socket.connected;
+    const onSignal = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void refresh(), 300);
+    };
+    const onConnect = () => {
+      if (connectedOnce) onSignal();
+      connectedOnce = true;
+    };
+    socket.on("pedidos", onSignal);
+    socket.on("connect", onConnect);
+    return () => {
+      clearTimeout(timer);
+      socket.off("pedidos", onSignal);
+      socket.off("connect", onConnect);
+    };
+  }, [pending, socket, refresh]);
+
+  // Fallback: consulta periódica — rápida sem socket, de segurança com ele.
   useEffect(() => {
     if (!pending) return;
+    const every = live ? SAFETY_POLL_MS : POLL_MS;
+    if (every <= 0) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, POLL_MS);
+    }, every);
     return () => window.clearInterval(timer);
+  }, [pending, live, refresh]);
+
+  // Voltou para a aba (ex.: pagou no app do banco no mesmo celular): relê já.
+  useEffect(() => {
+    if (!pending) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [pending, refresh]);
 
   async function payWithPix() {
