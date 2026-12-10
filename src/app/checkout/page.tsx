@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/features/auth/session";
 import { CHECKOUT_LOGIN_HREF } from "@/features/checkout/loginHref";
 import { CheckoutClient } from "@/features/checkout/CheckoutClient";
+import { CheckoutHardLoad } from "@/features/checkout/CheckoutHardLoad";
 import { CheckoutShell } from "@/features/checkout/CheckoutShell";
 import { getPublicGifts } from "@/features/gifts/publicGifts";
 import { getLoyalty } from "@/features/loyalty/data";
@@ -73,6 +74,7 @@ export default async function CheckoutPage() {
 
   return (
     <CheckoutShell>
+      <CheckoutHardLoad />
       <CheckoutClient
         loyalty={result.ok ? result.summary : null}
         gifts={gifts}

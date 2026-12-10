@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+// O checkout abre com carregamento completo (CSP do 3DS): `goToCheckout`.
+vi.mock("@/features/checkout/hardLoad", () => ({ goToCheckout: () => push("/checkout") }));
 vi.mock("next/image", () => ({
   // eslint-disable-next-line @next/next/no-img-element -- stub de teste
   default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,

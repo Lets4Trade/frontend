@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCart } from "@/features/cart/store";
+import { goToCheckout } from "@/features/checkout/hardLoad";
 import type { Quote } from "@/features/pricing/quote";
 import { cartSummary } from "./configurator";
 import type { ProductContext } from "./ProductCard";
@@ -17,7 +17,6 @@ import type { GameProduct } from "./types";
  * o carrinho; nunca é o que se cobra.
  */
 export function useBuyNow(context: ProductContext) {
-  const router = useRouter();
   const addToCart = useCart((state) => state.add);
   const closeCart = useCart((state) => state.close);
 
@@ -57,6 +56,7 @@ export function useBuyNow(context: ProductContext) {
     // "Comprar agora" vai direto ao checkout; a gaveta aberta por cima dele
     // seria um passo a mais.
     closeCart();
-    router.push("/checkout");
+    // Carregamento completo: a CSP do 3DS só vem com o documento do checkout.
+    goToCheckout();
   };
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { buttonVariants } from "@/components/ui/Button";
 import { MAX_CART_QUANTITY, useCart } from "@/features/cart/store";
+import { goToCheckout } from "@/features/checkout/hardLoad";
 import { QuantityField } from "@/features/cart/QuantityField";
 import { cn } from "@/lib/cn";
 import { formatPrice } from "./content";
@@ -63,7 +63,6 @@ export function ProductCard({
   const [quantity, setQuantity] = useState(min);
   const addToCart = useCart((state) => state.add);
   const closeCart = useCart((state) => state.close);
-  const router = useRouter();
 
   function add() {
     addToCart(
@@ -92,7 +91,8 @@ export function ProductCard({
   function buyNow() {
     add();
     closeCart();
-    router.push("/checkout");
+    // Carregamento completo: a CSP do 3DS só vem com o documento do checkout.
+    goToCheckout();
   }
 
   // Só risca quando o cheio é MAIOR que o cobrado: preço antigo sem

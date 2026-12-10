@@ -74,7 +74,15 @@ function loadSdk(environment: keyof typeof SDK_URL): Promise<void> {
     script.onload = () => resolve();
     script.onerror = () => {
       delete loaded[environment];
-      reject(new ThreeDsError("SDK_ERROR", "Não conseguimos carregar a verificação do banco. Confira sua conexão."));
+      // Detalhe no log (2026-12-10): sem ele, "script bloqueado" (CSP,
+      // bloqueador, rede) chegava como `sdk_error` mudo.
+      reject(
+        new ThreeDsError(
+          "SDK_ERROR",
+          "Não conseguimos carregar a verificação do banco. Confira sua conexão.",
+          "script do 3DS não carregou",
+        ),
+      );
     };
     document.head.appendChild(script);
   });
@@ -279,6 +287,7 @@ function runSdk(
         fail(
           "SDK_ERROR",
           error instanceof ThreeDsError ? error.message : "Não conseguimos carregar a verificação do banco.",
+          error instanceof ThreeDsError ? error.detail : `carga: ${String((error as Error)?.message ?? error)}`,
         ),
       );
   });

@@ -9,6 +9,7 @@ import { login } from "./authService";
 import { loginSchema } from "./schema";
 import { AUTH_ERROR_MESSAGES, AuthError } from "./types";
 import { safeRedirectPath } from "@/lib/safeRedirect";
+import { isCheckoutRedirect } from "@/features/checkout/loginHref";
 
 /**
  * Para onde mandar o usuário depois de autenticar: o `?redirect=` da URL, se for
@@ -87,7 +88,14 @@ export function LoginForm({
       await login(parsed.data, controller.signal);
       // A sessão vive no cookie httpOnly devolvido pelo servidor. `refresh()`
       // força os server components a rebuscarem os dados já autenticados.
-      router.replace(redirectAfterLogin());
+      const next = redirectAfterLogin();
+      // Checkout com carregamento completo (2026-12-10): a CSP do 3DS só vem
+      // com o documento do checkout — ver `features/checkout/hardLoad.ts`.
+      if (isCheckoutRedirect(next)) {
+        window.location.assign(next);
+        return;
+      }
+      router.replace(next);
       router.refresh();
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;

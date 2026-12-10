@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Drawer } from "vaul";
 import { cartGifts, type PublicGift } from "@/features/gifts/cartGifts";
@@ -151,14 +150,17 @@ export function CartDrawer({
                 {/* Sem sessão vai direto ao login com volta ao checkout
                     (2026-11-02): ninguém digita cartão antes de ter conta.
                     A dica de cookie é só atalho — a página do checkout confere
-                    a sessão de verdade no servidor. */}
-                <Link
+                    a sessão de verdade no servidor.
+                    `<a>` e não `<Link>` (2026-12-10): o checkout precisa de
+                    carregamento completo para valer a CSP do 3DS — ver
+                    `features/checkout/hardLoad.ts`. */}
+                <a
                   href={signedIn ? CHECKOUT_PATH : CHECKOUT_LOGIN_HREF}
                   onClick={close}
                   className="mt-[16px] flex h-[50px] w-full items-center justify-center rounded-full border border-[var(--brand-stroke-soft)] bg-[image:var(--brand-orange-gradient)] font-poppins text-[16px] font-bold tracking-[0.16px] text-black transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
                 >
                   FINALIZAR COMPRA
-                </Link>
+                </a>
                 <button
                   type="button"
                   onClick={close}

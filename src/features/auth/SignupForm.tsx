@@ -10,6 +10,7 @@ import { signup } from "./authService";
 import { signupSchema } from "./schema";
 import { SIGNUP_ERROR_MESSAGES, SignupError } from "./types";
 import { safeRedirectPath } from "@/lib/safeRedirect";
+import { isCheckoutRedirect } from "@/features/checkout/loginHref";
 
 /** Para onde mandar o usuário depois de cadastrar. */
 const REDIRECT_AFTER_SIGNUP = "/";
@@ -76,7 +77,13 @@ export function SignupForm({
 
     try {
       await signup(parsed.data, controller.signal);
-      router.replace(safeRedirectPath(redirect, REDIRECT_AFTER_SIGNUP));
+      const next = safeRedirectPath(redirect, REDIRECT_AFTER_SIGNUP);
+      // Checkout com carregamento completo (2026-12-10): CSP do 3DS.
+      if (isCheckoutRedirect(next)) {
+        window.location.assign(next);
+        return;
+      }
+      router.replace(next);
       router.refresh();
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
