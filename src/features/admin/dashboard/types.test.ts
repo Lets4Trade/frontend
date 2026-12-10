@@ -20,14 +20,15 @@ describe("período do dashboard", () => {
   });
 
   it("sem parâmetros: últimos 30 dias até hoje", () => {
-    expect(parseDashboardQuery({}, TODAY)).toEqual({ from: "2026-11-10", to: TODAY, method: "", page: 1 });
+    expect(parseDashboardQuery({}, TODAY)).toEqual({ from: "2026-11-10", to: TODAY, method: "", status: "", page: 1 });
   });
 
   it("corrige data inválida, futura, invertida ou período maior que um ano", () => {
     expect(parseDashboardQuery({ de: "2026-02-31", ate: "2030-01-01" }, TODAY)).toMatchObject({ from: "2026-11-10", to: TODAY });
     expect(parseDashboardQuery({ de: "2026-12-05", ate: "2026-12-01" }, TODAY)).toMatchObject({ from: "2026-12-01", to: "2026-12-05" });
     expect(parseDashboardQuery({ de: "2020-01-01", ate: TODAY }, TODAY).from).toBe("2025-12-09");
-    expect(parseDashboardQuery({ forma: "boleto", pagina: "-3" }, TODAY)).toMatchObject({ method: "", page: 1 });
+    expect(parseDashboardQuery({ forma: "boleto", situacao: "sumido", pagina: "-3" }, TODAY)).toMatchObject({ method: "", status: "", page: 1 });
+    expect(parseDashboardQuery({ situacao: "cancelado" }, TODAY).status).toBe("cancelado");
   });
 
   it("atalhos: este mês e mês passado atravessando o ano", () => {
@@ -42,17 +43,21 @@ describe("período do dashboard", () => {
   });
 
   it("mudar filtro volta para a página 1 e mantém o período", () => {
-    const query = { from: "2026-12-01", to: TODAY, method: "pix" as const, page: 3 };
+    const query = { from: "2026-12-01", to: TODAY, method: "pix" as const, status: "" as const, page: 3 };
     expect(buildHref(query, { method: "cartao" }, "#vendas")).toBe("/admin/dashboard?de=2026-12-01&ate=2026-12-09&forma=cartao#vendas");
     expect(buildHref(query, { page: 4 })).toBe("/admin/dashboard?de=2026-12-01&ate=2026-12-09&forma=pix&pagina=4");
+    expect(buildHref(query, { status: "cancelado" })).toBe("/admin/dashboard?de=2026-12-01&ate=2026-12-09&forma=pix&situacao=cancelado");
   });
 });
 
 describe("exportação", () => {
-  it("segue o filtro da lista (período e forma), nunca a página", () => {
-    const query = { from: "2026-12-01", to: "2026-12-09", method: "cartao" as const, page: 3 };
+  it("segue o filtro da lista (período, forma e situação), nunca a página", () => {
+    const query = { from: "2026-12-01", to: "2026-12-09", method: "cartao" as const, status: "" as const, page: 3 };
     expect(exportHref("https://api.x", query, "txt")).toBe(
       "https://api.x/api/v1/admin/dashboard/sales/export?from=2026-12-01&to=2026-12-09&method=cartao&format=txt",
+    );
+    expect(exportHref("", { ...query, status: "cancelado" }, "csv")).toBe(
+      "/api/v1/admin/dashboard/sales/export?from=2026-12-01&to=2026-12-09&method=cartao&status=cancelado&format=csv",
     );
     expect(exportHref("", { ...query, method: "" }, "xlsx")).toBe("/api/v1/admin/dashboard/sales/export?from=2026-12-01&to=2026-12-09&format=xlsx");
   });

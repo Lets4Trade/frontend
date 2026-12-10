@@ -10,6 +10,8 @@ import {
   CARD_COLOR,
   METHOD_FILTERS,
   PIX_COLOR,
+  SITUATION_LABEL,
+  STATUS_FILTERS,
   brtDateTime,
   buildHref,
   formatCents,
@@ -17,8 +19,20 @@ import {
   formatInt,
   methodLabel,
   type DashboardQuery,
+  type SaleSituation,
   type SalesPage,
 } from "./types";
+
+/** Cor de cada situação — a mesma leitura da lista de pedidos do painel. */
+const SITUATION_TONE: Record<SaleSituation, string> = {
+  PENDENTE: "bg-white/10 text-white/70",
+  APROVADO: "bg-[#3b82f6]/15 text-[#93c5fd]",
+  EM_ANDAMENTO: "bg-brand-orange/15 text-brand-orange",
+  ENTREGUE: "bg-[#22c55e]/15 text-[#86efac]",
+  CANCELADO: "bg-[#ef4444]/15 text-[#fca5a5]",
+  ESTORNADO: "bg-[#ef4444]/15 text-[#fca5a5]",
+  PAGO: "bg-white/10 text-white/70",
+};
 
 const CARD = "rounded-[20px] border border-brand-border bg-[image:var(--brand-surface-fill)]";
 
@@ -46,7 +60,7 @@ export function SalesList({ initialQuery, initial, apiOrigin }: { initialQuery: 
     window.history.replaceState(null, "", buildHref(next, { page: next.page }, "#vendas"));
     const id = ++lastRequest.current;
     startTransition(async () => {
-      const page = await loadSalesAction({ from: next.from, to: next.to, method: next.method, page: next.page });
+      const page = await loadSalesAction({ from: next.from, to: next.to, method: next.method, status: next.status, page: next.page });
       if (id !== lastRequest.current) return;
       setSales(page);
       if (patch.page !== undefined) sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -62,7 +76,11 @@ export function SalesList({ initialQuery, initial, apiOrigin }: { initialQuery: 
     event.preventDefault();
     const params = new URLSearchParams(href.split("?")[1].split("#")[0]);
     const page = Number.parseInt(params.get("pagina") ?? "1", 10);
-    go({ method: (params.get("forma") ?? "") as DashboardQuery["method"], page: Number.isFinite(page) && page > 0 ? page : 1 });
+    go({
+      method: (params.get("forma") ?? "") as DashboardQuery["method"],
+      status: (params.get("situacao") ?? "") as DashboardQuery["status"],
+      page: Number.isFinite(page) && page > 0 ? page : 1,
+    });
   }
 
   return (
@@ -71,7 +89,9 @@ export function SalesList({ initialQuery, initial, apiOrigin }: { initialQuery: 
       id="vendas"
       aria-labelledby="titulo-vendas"
       aria-busy={pending}
-      onClick={intercept}
+      // CAPTURA: roda antes do onClick do <Link> do Next; com o preventDefault
+      // aqui o Link não navega (sem isto a página inteira ia ao servidor).
+      onClickCapture={intercept}
       className={cn(CARD, "mt-[20px] scroll-mt-[100px] px-[12px] py-[20px] sm:px-[24px] md:px-[32px] md:py-[28px]")}
     >
       <div className="flex flex-wrap items-center justify-between gap-[14px] px-[4px]">
@@ -102,15 +122,36 @@ export function SalesList({ initialQuery, initial, apiOrigin }: { initialQuery: 
         </div>
       </div>
 
+      {/* Situação do pedido (2026-12-09): "Válidas" deixa os cancelados de fora. */}
+      <nav aria-label="Situação do pedido" className="mt-[14px] flex gap-[6px] overflow-x-auto px-[4px] pb-[2px]">
+        {STATUS_FILTERS.map((filter) => {
+          const active = query.status === filter.value;
+          return (
+            <Link
+              key={filter.value || "validas"}
+              href={buildHref(query, { status: filter.value }, "#vendas")}
+              scroll={false}
+              aria-current={active ? "true" : undefined}
+              className={cn(
+                "shrink-0 rounded-full border px-[12px] py-[5px] font-poppins text-[12px] font-bold whitespace-nowrap transition-colors",
+                active ? "border-brand-orange bg-brand-orange/15 text-brand-orange" : "border-white/10 text-white/60 hover:text-white",
+              )}
+            >
+              {filter.label}
+            </Link>
+          );
+        })}
+      </nav>
+
       <div className={cn("transition-opacity duration-150", pending && "pointer-events-none opacity-50")}>
         {sales === null ? (
           <p className="py-[40px] text-center font-poppins text-[14px] text-white/50">Não conseguimos carregar as vendas agora. Recarregue a página.</p>
         ) : sales.items.length === 0 ? (
-          <p className="py-[40px] text-center font-poppins text-[14px] text-white/50">Nenhuma venda neste período.</p>
+          <p className="py-[40px] text-center font-poppins text-[14px] text-white/50">Nenhuma venda neste filtro.</p>
         ) : (
           <>
             <div className="mt-[20px] overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse font-poppins text-[14px]">
+              <table className="w-full min-w-[820px] border-collapse font-poppins text-[14px]">
                 <thead>
                   <tr className="border-b border-brand-hairline text-left text-[12px] text-white/50">
                     <th className="px-[10px] py-[10px] font-normal">#</th>
@@ -119,6 +160,7 @@ export function SalesList({ initialQuery, initial, apiOrigin }: { initialQuery: 
                     <th className="px-[10px] py-[10px] font-normal">Hora</th>
                     <th className="px-[10px] py-[10px] font-normal">Forma</th>
                     <th className="px-[10px] py-[10px] font-normal">Cliente</th>
+                    <th className="px-[10px] py-[10px] font-normal">Situação</th>
                     <th className="px-[10px] py-[10px] text-right font-normal">Valor</th>
                   </tr>
                 </thead>
@@ -162,12 +204,14 @@ export function SalesList({ initialQuery, initial, apiOrigin }: { initialQuery: 
                           </span>
                         </td>
                         <td className="max-w-[220px] truncate px-[10px] py-[12px] text-white/80">{sale.customer || "-"}</td>
+                        <td className="px-[10px] py-[12px]">
+                          <span className={cn("rounded-full px-[10px] py-[3px] text-[11px] font-bold whitespace-nowrap", SITUATION_TONE[sale.situation])}>
+                            {SITUATION_LABEL[sale.situation]}
+                          </span>
+                        </td>
                         <td className="px-[10px] py-[12px] text-right whitespace-nowrap">
                           {refunded ? (
-                            <span className="flex flex-col items-end">
-                              <span className="text-white/40 line-through">{formatCents(sale.totalCents)}</span>
-                              <span className="text-[11px] font-bold text-[#fca5a5]">Estornado</span>
-                            </span>
+                            <span className="text-white/40 line-through">{formatCents(sale.totalCents)}</span>
                           ) : (
                             <span className="font-bold text-white" title={sale.feeCents > 0 ? `Inclui ${formatCents(sale.feeCents)} de taxa do cartão` : undefined}>
                               {formatCents(sale.totalCents)}
@@ -184,8 +228,9 @@ export function SalesList({ initialQuery, initial, apiOrigin }: { initialQuery: 
             {/* O total é do FILTRO INTEIRO (todas as páginas), não só desta página. */}
             <div className="mt-[16px] flex flex-wrap items-center justify-between gap-[12px] rounded-[14px] bg-brand-orange/10 px-[18px] py-[16px] font-poppins">
               <span className="text-[14px] text-white/80">
-                Total vendido de {formatDay(query.from)} a {formatDay(query.to)}
-                {query.method ? ` · ${METHOD_FILTERS.find((m) => m.value === query.method)?.label}` : ""} ·{" "}
+                {query.status === "cancelado" ? "Total cancelado" : "Total vendido"} de {formatDay(query.from)} a {formatDay(query.to)}
+                {query.method ? ` · ${METHOD_FILTERS.find((m) => m.value === query.method)?.label}` : ""}
+                {query.status && query.status !== "cancelado" ? ` · ${STATUS_FILTERS.find((f) => f.value === query.status)?.label}` : ""} ·{" "}
                 {formatInt(sales.sum.paid.count)} {sales.sum.paid.count === 1 ? "venda" : "vendas"}
                 {sales.sum.refunded.count > 0
                   ? ` (${formatInt(sales.sum.refunded.count)} estornada(s), ${formatCents(sales.sum.refunded.cents)}, fora do total)`

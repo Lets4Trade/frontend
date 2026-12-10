@@ -20,6 +20,8 @@ export type DashboardSummary = {
     card: { cents: number; count: number; feeCents: number };
   };
   refunds: { cents: number; count: number };
+  /** Pagos cujo pedido foi CANCELADO no painel: fora do total (2026-12-09). */
+  cancelled: { cents: number; count: number };
   series: SeriesPoint[];
   hours: { hour: number; count: number; cents: number }[];
   weekdays: { weekday: number; count: number; cents: number }[];
@@ -37,12 +39,26 @@ export type Sale = {
   paidAt: string | null;
   method: SalesMethodKind | null;
   status: "PAID" | "REFUNDED";
+  /** Situação: estorno, pedido(s) cancelado(s) ou o status do pedido. */
+  situation: SaleSituation;
   customer: string;
   amountCents: number;
   feeCents: number;
   totalCents: number;
   brand: string | null;
   installments: number | null;
+};
+
+export type SaleSituation = "PENDENTE" | "APROVADO" | "EM_ANDAMENTO" | "ENTREGUE" | "CANCELADO" | "ESTORNADO" | "PAGO";
+
+export const SITUATION_LABEL: Record<SaleSituation, string> = {
+  PENDENTE: "Pendente",
+  APROVADO: "Aprovado",
+  EM_ANDAMENTO: "Em andamento",
+  ENTREGUE: "Entregue",
+  CANCELADO: "Cancelado",
+  ESTORNADO: "Estornado",
+  PAGO: "Pago",
 };
 
 type SumBlock = { count: number; cents: number; feeCents: number };
@@ -58,7 +74,7 @@ export type SalesPage = {
 
 // ─────────────────────────────── URL ───────────────────────────────
 
-export const PARAM = { from: "de", to: "ate", method: "forma", page: "pagina" } as const;
+export const PARAM = { from: "de", to: "ate", method: "forma", status: "situacao", page: "pagina" } as const;
 
 export const METHOD_FILTERS = [
   { value: "", label: "Todas" },
@@ -67,7 +83,22 @@ export const METHOD_FILTERS = [
 ] as const;
 export type MethodFilter = (typeof METHOD_FILTERS)[number]["value"];
 
-export type DashboardQuery = { from: string; to: string; method: MethodFilter; page: number };
+/**
+ * Situação do pedido (2026-12-09). "" = vendas válidas: pedidos cancelados
+ * no painel ficam fora (aparecem só em "Cancelados").
+ */
+export const STATUS_FILTERS = [
+  { value: "", label: "Válidas" },
+  { value: "aprovado", label: "Aprovados" },
+  { value: "andamento", label: "Em andamento" },
+  { value: "entregue", label: "Entregues" },
+  { value: "pendente", label: "Pendentes" },
+  { value: "cancelado", label: "Cancelados" },
+  { value: "estornado", label: "Estornados" },
+] as const;
+export type StatusFilter = (typeof STATUS_FILTERS)[number]["value"];
+
+export type DashboardQuery = { from: string; to: string; method: MethodFilter; status: StatusFilter; page: number };
 
 /** Mesmo teto do backend. */
 export const MAX_RANGE_DAYS = 366;
@@ -128,8 +159,10 @@ export function parseDashboardQuery(params: RawParams, today: string): Dashboard
   if (daysBetween(from, to) > MAX_RANGE_DAYS) from = addDays(to, -(MAX_RANGE_DAYS - 1));
   const rawMethod = first(params[PARAM.method]);
   const method = (METHOD_FILTERS.some((m) => m.value === rawMethod) ? rawMethod : "") as MethodFilter;
+  const rawStatus = first(params[PARAM.status]);
+  const status = (STATUS_FILTERS.some((s) => s.value === rawStatus) ? rawStatus : "") as StatusFilter;
   const page = Number.parseInt(first(params[PARAM.page]), 10);
-  return { from, to, method, page: Number.isFinite(page) && page > 0 ? page : 1 };
+  return { from, to, method, status, page: Number.isFinite(page) && page > 0 ? page : 1 };
 }
 
 /** O período anterior de mesmo tamanho (a mesma conta do backend), sem esperar a API. */
@@ -146,6 +179,7 @@ export function buildHref(query: DashboardQuery, patch: Partial<DashboardQuery>,
   search.set(PARAM.from, next.from);
   search.set(PARAM.to, next.to);
   if (next.method) search.set(PARAM.method, next.method);
+  if (next.status) search.set(PARAM.status, next.status);
   if (next.page > 1) search.set(PARAM.page, String(next.page));
   return `/admin/dashboard?${search.toString()}${hash}`;
 }
@@ -154,13 +188,14 @@ export function buildHref(query: DashboardQuery, patch: Partial<DashboardQuery>,
 export function apiQuery(query: DashboardQuery, withList = false): string {
   const search = new URLSearchParams({ from: query.from, to: query.to });
   if (withList && query.method) search.set("method", query.method);
+  if (withList && query.status) search.set("status", query.status);
   if (withList && query.page > 1) search.set("page", String(query.page));
   return search.toString();
 }
 
 export type ExportFormat = "xlsx" | "csv" | "txt";
 
-/** Link do arquivo exportado: MESMO período e forma da lista (sem a página). */
+/** Link do arquivo exportado: MESMO período, forma e situação da lista (sem a página). */
 export function exportHref(apiOrigin: string, query: DashboardQuery, format: ExportFormat): string {
   return `${apiOrigin}/api/v1/admin/dashboard/sales/export?${apiQuery({ ...query, page: 1 }, true)}&format=${format}`;
 }

@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { METHOD_FILTERS, exportHref, formatDay, formatInt, type DashboardQuery, type ExportFormat } from "./types";
+import { METHOD_FILTERS, STATUS_FILTERS, exportHref, formatDay, formatInt, type DashboardQuery, type ExportFormat } from "./types";
 
 const FORMATS: { value: ExportFormat; label: string; ext: string; hint: string }[] = [
   { value: "xlsx", label: "Planilha Excel", ext: ".xlsx", hint: "Valores como número (dá para somar), data e hora separadas, filtro nas colunas." },
@@ -20,6 +20,7 @@ export function ExportDialog({ query, total, apiOrigin }: { query: DashboardQuer
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ExportFormat>("xlsx");
   const methodLabel = METHOD_FILTERS.find((m) => m.value === query.method)?.label ?? "Todas";
+  const statusLabel = STATUS_FILTERS.find((f) => f.value === query.status)?.label ?? "Válidas";
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -31,7 +32,7 @@ export function ExportDialog({ query, total, apiOrigin }: { query: DashboardQuer
         <Dialog.Content className="fixed top-1/2 left-1/2 z-[91] w-[calc(var(--vw)-32px)] max-w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-[20px] border border-brand-border bg-brand-surface p-[24px] shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
           <Dialog.Title className="font-poppins text-[18px] font-bold text-white">Exportar vendas</Dialog.Title>
           <Dialog.Description className="mt-[8px] font-poppins text-[13px] leading-[20px] text-white/60">
-            {formatDay(query.from)} a {formatDay(query.to)} · {methodLabel}
+            {formatDay(query.from)} a {formatDay(query.to)} · {methodLabel} · {statusLabel}
             {total !== null ? ` · ${formatInt(total)} ${total === 1 ? "venda" : "vendas"}` : ""}
             <br />O arquivo segue o filtro da lista.
           </Dialog.Description>

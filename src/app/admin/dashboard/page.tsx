@@ -130,7 +130,7 @@ async function SummarySection({ query }: { query: DashboardQuery }) {
 
 async function SalesSection({ query }: { query: DashboardQuery }) {
   const sales = await getSales(query);
-  return <SalesList key={`${query.method}|${query.page}`} initialQuery={query} initial={sales} apiOrigin={backendOrigin()} />;
+  return <SalesList key={`${query.method}|${query.status}|${query.page}`} initialQuery={query} initial={sales} apiOrigin={backendOrigin()} />;
 }
 
 function SummarySkeleton() {
@@ -201,6 +201,9 @@ const DATE_INPUT =
 
 function Kpis({ summary }: { summary: DashboardSummary }) {
   const { totals, previousTotals, methods, refunds } = summary;
+  // Backend antigo (deploy fora de ordem) ainda não manda `cancelled`.
+  const cancelled = summary.cancelled ?? { cents: 0, count: 0 };
+  const outside = cancelled.count + refunds.count;
   return (
     <div className="mt-[20px] grid grid-cols-2 gap-[12px] md:gap-[20px] xl:grid-cols-3 2xl:grid-cols-6">
       <Kpi label="Total vendido" value={formatCents(totals.cents)} change={percentChange(totals.cents, previousTotals.cents)} highlight>
@@ -218,8 +221,12 @@ function Kpis({ summary }: { summary: DashboardSummary }) {
       <Kpi label="Cartão" value={formatCents(methods.card.cents)} dot={CARD_COLOR}>
         {`${formatInt(methods.card.count)} vendas · ${formatPercent(share(methods.card.cents, totals.cents))} do total`}
       </Kpi>
-      <Kpi label="Estornos" value={formatCents(refunds.cents)} tone={refunds.count > 0 ? "warn" : undefined}>
-        {refunds.count > 0 ? `${formatInt(refunds.count)} estornada(s), fora do total` : "nenhum no período"}
+      {/* Pedido cancelado no painel não é venda (2026-12-09): sai do total e
+          aparece aqui, junto dos estornos. A lista filtra cada um. */}
+      <Kpi label="Cancelados e estornos" value={formatCents(cancelled.cents + refunds.cents)} tone={outside > 0 ? "warn" : undefined}>
+        {outside > 0
+          ? `${formatInt(cancelled.count)} cancelado(s) · ${formatInt(refunds.count)} estornado(s), fora do total`
+          : "nenhum no período"}
       </Kpi>
     </div>
   );

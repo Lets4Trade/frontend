@@ -17,6 +17,7 @@ export async function loadSalesAction(input: {
   from?: unknown;
   to?: unknown;
   method?: unknown;
+  status?: unknown;
   page?: unknown;
 }): Promise<SalesPage | null> {
   if (!canAccess(await getSessionRole(), "dashboard")) return null;
@@ -26,6 +27,7 @@ export async function loadSalesAction(input: {
       [PARAM.from]: text(input?.from),
       [PARAM.to]: text(input?.to),
       [PARAM.method]: text(input?.method),
+      [PARAM.status]: text(input?.status),
       [PARAM.page]: typeof input?.page === "number" ? String(input.page) : text(input?.page),
     },
     brtToday(),
