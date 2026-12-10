@@ -19,8 +19,11 @@ import {
   UNASSIGNED,
   attendantName,
   formatDateTime,
+  formatMoney,
   orDash,
   orderPill,
+  paidCents,
+  paymentShortLabel,
   statusOptions,
   statusValue,
   type AdminDeliveryStatus,
@@ -65,20 +68,25 @@ import {
  */
 const COLUMNS = [
   { key: "reference", label: "ID", width: 155 },
-  { key: "phone", label: "Telefone", width: 213 },
+  // Telefone, Comprovante e Descrição cederam espaço (2026-12-10) para Valor
+  // e Pagamento, pedidas pelo usuário: o atendente precisa saber quanto e
+  // como o cliente pagou — principalmente no crédito — antes de entregar.
+  { key: "phone", label: "Telefone", width: 165 },
   { key: "customer", label: "Cliente", width: 199 },
+  { key: "paid", label: "Valor", width: 120 },
+  { key: "payment", label: "Pagamento", width: 150 },
   // 140, a distância do arquivo. Chegou a ser 160 emprestando 20px de
   // "Comprovante", porque um `<select>` nativo com "Em andamento" mais a seta
   // do sistema não cabia. Com a pílula do arquivo de volta (117px no rótulo
   // mais largo), o empréstimo deixou de ser necessário.
   { key: "status", label: "Status", width: 140, align: "center" },
-  { key: "game", label: "Jogo", width: 159 },
+  { key: "game", label: "Jogo", width: 149 },
   { key: "assignee", label: "Entregador", width: 134, align: "center" },
-  { key: "receipt", label: "Comprovante", width: 160, align: "center" },
-  { key: "createdAt", label: "Data/Hora", width: 151, align: "center" },
+  { key: "receipt", label: "Comprovante", width: 125, align: "center" },
+  { key: "createdAt", label: "Data/Hora", width: 141, align: "center" },
   // "Ações" saiu em 2026-10-28 (pedido do usuário): só tinha o botão Chat, e o
   // número do pedido (coluna ID) já abre a conversa desde 2026-10-23.
-  { key: "info", label: "Descrição", width: 276 },
+  { key: "info", label: "Descrição", width: 266 },
   // SEM rótulo, e o arquivo também não tem um: o emblema do jogo fecha a linha
   // encostado na margem direita do card (x=1743 de 1820, com os mesmos 50px de
   // recuo do resto). É identidade visual, não um dado com nome.
@@ -86,7 +94,29 @@ const COLUMNS = [
 ] as const;
 
 /** Soma das colunas com largura fixa. Abaixo disso, quem rola é a tabela. */
-const MIN_WIDTH = 1407;
+const MIN_WIDTH = 1640;
+
+/** Valor pago, formatado: o mesmo número na tabela, no cartão e na ficha. */
+function paidLabel(order: AdminOrder) {
+  return formatMoney((paidCents(order) / 100).toFixed(2), order.currency);
+}
+
+/**
+ * Forma de pagamento curta, com o texto inteiro (bandeira e finais) no
+ * `title`. Crédito em laranja: é o que o atendente mais precisa notar (taxa,
+ * parcelas, risco de contestação).
+ */
+function PaymentLabel({ order }: { order: AdminOrder }) {
+  const credit = order.paymentMethod === "CREDIT_CARD";
+  return (
+    <span
+      title={order.paymentLabel && order.paymentLabel !== "-" ? order.paymentLabel : undefined}
+      className={cn(credit ? "font-bold text-brand-orange" : undefined)}
+    >
+      {paymentShortLabel(order)}
+    </span>
+  );
+}
 
 /**
  * Tabela de "Vendas e pedidos" (Figma 2546:1136).
@@ -260,6 +290,12 @@ export function OrdersTable({
                   {phone ? <span className="text-brand-fg-subtle"> · {phone}</span> : null}
                 </p>
 
+                <p className="mt-[6px] font-helvetica text-[14px] text-brand-placeholder">
+                  <span className="font-bold text-white">{paidLabel(order)}</span>
+                  <span className="text-brand-fg-subtle"> · </span>
+                  <PaymentLabel order={order} />
+                </p>
+
                 <div className="mt-[12px] grid grid-cols-2 gap-[10px]">
                   <div className="flex min-w-0 flex-col items-start gap-[6px]">
                     <span className="font-poppins text-[11px] font-bold tracking-[0.04em] text-brand-fg-subtle uppercase">Situação</span>
@@ -316,7 +352,7 @@ export function OrdersTable({
           style={{ minWidth: MIN_WIDTH }}
         >
           <caption className="sr-only">
-            Pedidos de todos os clientes, com situação, jogo, entregador e data
+            Pedidos de todos os clientes, com valor, forma de pagamento, situação, jogo, entregador e data
           </caption>
 
           <colgroup>
@@ -392,6 +428,14 @@ export function OrdersTable({
                       ) : (
                         order.customerName
                       )}
+                    </td>
+
+                    <td className="py-[14px] pr-[10px] font-helvetica text-[16px] tracking-[0.16px] whitespace-nowrap text-white">
+                      {paidLabel(order)}
+                    </td>
+
+                    <td className="truncate py-[14px] pr-[10px] font-helvetica text-[16px] tracking-[0.16px] text-brand-placeholder">
+                      <PaymentLabel order={order} />
                     </td>
 
                     <td className="py-[14px] text-center">

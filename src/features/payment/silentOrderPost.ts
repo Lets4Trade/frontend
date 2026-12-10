@@ -99,7 +99,9 @@ export async function tokenizeCard(params: {
   setField("bp-sop-cardnumber", params.card.number);
   // A Braspag pede MM/AAAA.
   setField("bp-sop-cardexpirationdate", `${month}/20${year}`);
-  setField("bp-sop-cardcvvc", params.card.cvv);
+  // O script lê `.bp-sop-cardcvv` (o manual da Cielo escreve "cardcvvc", que o
+  // script não procura: o CVV ia vazio e a compra parava em "campo inválido").
+  setField("bp-sop-cardcvv", params.card.cvv);
 
   try {
     return await new Promise<SopResult>((resolve, reject) => {
@@ -120,7 +122,8 @@ export async function tokenizeCard(params: {
         environment: params.environment,
         language: "PT",
         enableTokenize: params.tokenize,
-        cvvRequired: "true",
+        // Nome exato que o script lê (minúsculo); CVV obrigatório.
+        cvvrequired: true,
         enableBinQuery: false,
         enableVerifyCard: false,
         onSuccess: (response: { PaymentToken?: string; CardToken?: string }) =>

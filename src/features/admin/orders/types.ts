@@ -72,6 +72,16 @@ export type AdminOrder = {
   couponCents?: number;
   /** "Informações adicionais" que o cliente escreveu no checkout (2026-11-23). */
   customerNotes?: string | null;
+  /** Taxa do cartão de crédito (2026-10-27), POR CIMA do valor dos itens. */
+  cardFeeCents?: number;
+  /**
+   * Forma de pagamento (2026-12-10): o método da cobrança (nulo sem tentativa
+   * ou sem cobrança), o texto do comprovante e as parcelas do crédito.
+   * Ausentes em resposta antiga — a tela mostra travessão.
+   */
+  paymentMethod?: "PIX" | "CREDIT_CARD" | "DEBIT_CARD" | null;
+  paymentLabel?: string;
+  installments?: number | null;
   /** Valor do enum do backend: PENDENTE, APROVADO, EM_ANDAMENTO… */
   status: string;
   step: string;
@@ -257,4 +267,38 @@ export function formatMoney(value: string, currency: string) {
     style: "currency",
     currency: currency || "BRL",
   });
+}
+
+/**
+ * O que o cliente PAGOU (2026-12-10): itens − Lets Coins − cupom + taxa do
+ * cartão. Mesma conta do "Total pago" do comprovante (`receipt.ts` no back).
+ * Até 2026-12-10 a ficha mostrava o valor SEM a taxa do crédito.
+ */
+export function paidCents(order: Pick<AdminOrder, "totalPrice" | "discountCents" | "couponCents" | "cardFeeCents">): number {
+  const totalCents = Math.round(Number(order.totalPrice) * 100);
+  if (!Number.isFinite(totalCents)) return 0;
+  const items = Math.max(0, totalCents - (order.discountCents ?? 0) - (order.couponCents ?? 0));
+  return items + (order.cardFeeCents ?? 0);
+}
+
+/**
+ * Rótulo CURTO da coluna Pagamento: "PIX", "Crédito 3x", "Crédito à vista".
+ * O texto inteiro (bandeira e finais) fica no `paymentLabel`, que vai para o
+ * `title` da célula e para a ficha do pedido.
+ */
+export function paymentShortLabel(order: Pick<AdminOrder, "paymentMethod" | "paymentLabel" | "installments">): string {
+  switch (order.paymentMethod) {
+    case "PIX":
+      return "PIX";
+    case "DEBIT_CARD":
+      return "Débito";
+    case "CREDIT_CARD":
+      if (!order.installments) return "Crédito";
+      return order.installments > 1 ? `Crédito ${order.installments}x` : "Crédito à vista";
+    default:
+      // Sem cobrança: Lets Coins, cupom ou "Sem cobrança" — o próprio texto do
+      // back, sem o "(valor zero)", que não cabe na coluna.
+      if (order.paymentLabel?.startsWith("Sem cobrança")) return "Sem cobrança";
+      return orDash(order.paymentLabel && order.paymentLabel !== "-" ? order.paymentLabel : null);
+  }
 }

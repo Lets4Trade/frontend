@@ -14,6 +14,7 @@ import {
   formatMoney,
   orDash,
   orderPill,
+  paidCents,
   statusStyle,
   type AdminOrder,
   type AdminOrderItem,
@@ -50,14 +51,18 @@ export function OrderInfoDialog({
   const items = Array.isArray(order.items) ? order.items : [];
   const couponCents = order.couponCents ?? 0;
   const coinsCents = order.discountCents ?? 0;
-  const totalCents = Math.round(Number(order.totalPrice) * 100);
-  const paid = formatMoney((Math.max(0, totalCents - coinsCents - couponCents) / 100).toFixed(2), order.currency);
+  const feeCents = order.cardFeeCents ?? 0;
+  // Com a taxa do crédito (2026-12-10): antes a ficha mostrava menos do que
+  // o cliente pagou no cartão.
+  const paid = formatMoney((paidCents(order) / 100).toFixed(2), order.currency);
 
   const linhas: [string, string][] = [
     ["Código", order.reference],
     ["Data", formatDateTime(order.createdAt)],
     // O personalizado diz também a etapa em que conta.
     ["Situação", pill.label === statusStyle(order.status).label ? pill.label : `${pill.label} (${statusStyle(order.status).label})`],
+    // Forma de pagamento (2026-12-10): o mesmo texto do comprovante.
+    ["Forma de pagamento", orDash(order.paymentLabel)],
     ["Cliente", order.customerName],
     ["Telefone", orDash(order.customerPhone && formatPhone(order.customerPhone))],
     ["Entregador", orDash(order.assigneeName)],
@@ -140,6 +145,9 @@ export function OrderInfoDialog({
                 label={`Lets Coins (${(order.coinsSpent ?? 0).toLocaleString("pt-BR")})`}
                 value={`− ${formatMoney((coinsCents / 100).toFixed(2), order.currency)}`}
               />
+            ) : null}
+            {feeCents > 0 ? (
+              <Line label="Taxa do cartão de crédito" value={`+ ${formatMoney((feeCents / 100).toFixed(2), order.currency)}`} />
             ) : null}
           </dl>
           <div className="mt-[12px] flex items-baseline justify-between">
