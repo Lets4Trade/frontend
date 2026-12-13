@@ -73,6 +73,33 @@ export type ThreeDsPayload = {
   referenceId?: string;
 };
 
+/**
+ * Onde o pagamento no cartão parou NO NAVEGADOR (2026-12-13) — vai só para o
+ * log do servidor, que antes ficava vazio quando o cliente via erro. Nunca
+ * derruba a tela: sem resposta, sem exceção. `keepalive` porque às vezes a
+ * página recarrega logo em seguida.
+ */
+export type CheckoutEventStage =
+  | "3ds_challenge_closed"
+  | "3ds_failure"
+  | "3ds_expired"
+  | "3ds_error"
+  | "sop_token"
+  | "sop_tokenize"
+  | "pay_network"
+  | "pay_rejected";
+
+export function reportCheckoutEvent(id: string, stage: CheckoutEventStage, detail?: string): void {
+  if (API_URL === "") return;
+  const clean = detail?.replace(/\d{6,}/g, "#").slice(0, 300);
+  void fetchWithSession(`${API_URL}/payments/${encodeURIComponent(id)}/checkout-event`, {
+    method: "POST",
+    headers: HEADERS,
+    body: JSON.stringify(clean ? { stage, detail: clean } : { stage }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export type PaymentCallResult =
   | { ok: true; payment: PaymentView }
   | {
@@ -168,7 +195,7 @@ export function sandboxPayPix(id: string) {
 
 export async function fetchThreeDsToken(
   id: string,
-): Promise<{ accessToken: string; environment: "SDB" | "PRD" } | null> {
+): Promise<{ accessToken: string; environment: "SDB" | "PRD"; expiresAt: number } | null> {
   if (API_URL === "") return null;
   try {
     const response = await fetchWithSession(
@@ -177,11 +204,15 @@ export async function fetchThreeDsToken(
     );
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      data?: { accessToken?: string; environment?: string };
+      data?: { accessToken?: string; environment?: string; expiresAt?: string };
     };
     const token = body.data?.accessToken;
     if (!token) return null;
-    return { accessToken: token, environment: body.data?.environment === "PRD" ? "PRD" : "SDB" };
+    // Vencimento do token (2026-12-13). Backend antigo não manda: aí vale o que
+    // ele sempre garantiu, 5 minutos — mais cedo recarrega, nunca mais tarde.
+    const parsed = Date.parse(body.data?.expiresAt ?? "");
+    const expiresAt = Number.isFinite(parsed) ? parsed : Date.now() + 5 * 60_000;
+    return { accessToken: token, environment: body.data?.environment === "PRD" ? "PRD" : "SDB", expiresAt };
   } catch {
     return null;
   }

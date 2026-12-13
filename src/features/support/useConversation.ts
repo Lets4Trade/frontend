@@ -78,12 +78,33 @@ export function useConversation(
       if (summary.id === idRef.current) setConversationStatus(summary.status);
     };
 
+    // Reconexão (2026-12-13): o que chegou com o socket caído não vem pelo
+    // socket — relê o histórico e junta (`mergeMessage` não duplica).
+    let connectedOnce = socket.connected;
+    const onConnect = () => {
+      join();
+      if (!connectedOnce) {
+        connectedOnce = true;
+        return;
+      }
+      const id = conversationId;
+      openConversation(id)
+        .then(({ conversation, messages: history }) => {
+          if (idRef.current !== id) return;
+          setConversationStatus(conversation.status);
+          setMessages((current) => history.reduce(mergeMessage, current.filter((m) => m.conversationId === id)).sort(byDate));
+        })
+        .catch(() => {
+          // Sem histórico agora: o socket voltou e as próximas chegam normalmente.
+        });
+    };
+
     if (socket.connected) join();
-    socket.on("connect", join);
+    socket.on("connect", onConnect);
     socket.on("mensagem", onMessage);
     socket.on("conversa", onSummary);
     return () => {
-      socket.off("connect", join);
+      socket.off("connect", onConnect);
       socket.off("mensagem", onMessage);
       socket.off("conversa", onSummary);
       if (socket.connected) socket.emit("sair", { conversationId });

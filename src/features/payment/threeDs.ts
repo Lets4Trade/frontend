@@ -27,7 +27,14 @@ declare global {
   }
 }
 
-export type ThreeDsErrorCode = "FAILURE" | "UNSUPPORTED_BRAND" | "SDK_ERROR" | "TOKEN_ERROR" | "DISABLED";
+/**
+ * `EXPIRED` (2026-12-13): o token que o script da Braspag guardou venceu — só
+ * recarregando a página o script pega outro. O checkout avisa e recarrega.
+ */
+export type ThreeDsErrorCode = "FAILURE" | "UNSUPPORTED_BRAND" | "SDK_ERROR" | "TOKEN_ERROR" | "DISABLED" | "EXPIRED";
+
+/** Detalhe do FAILURE quando a janela do banco fechou sem resposta (o checkout separa no log). */
+export const CHALLENGE_CLOSED_DETAIL = "janela do banco fechou sem resposta";
 
 export class ThreeDsError extends Error {
   constructor(
@@ -65,6 +72,55 @@ const CHALLENGE_GRACE_MS = 15_000;
 const CHALLENGE_IFRAME_ID = "Cardinal-CCA-IFrame";
 
 const loaded: Partial<Record<keyof typeof SDK_URL, Promise<void>>> = {};
+
+/**
+ * Vencimento do token que o script guardou na carga (ver `installConfig`: ele
+ * lê o `bpmpi_accesstoken` UMA vez, como a config). As tentativas seguintes na
+ * mesma página usam esse token, não o novo que pedimos.
+ */
+const scriptTokenExpiresAt: Partial<Record<keyof typeof SDK_URL, number>> = {};
+/** Folga para a tentativa (enroll + desafio + validação) caber no token. */
+const TOKEN_SAFETY_MS = 3 * 60_000;
+const EXPIRED_MESSAGE = "A verificação do banco expirou. Vamos recarregar a página para você tentar de novo.";
+
+/**
+ * Callbacks da tentativa EM ANDAMENTO.
+ *
+ * O script da Braspag chama `bpmpi_config()` UMA vez, quando carrega
+ * (`var f = ft()` no BP.Mpi.3ds20.min.js), e guarda o objeto. Como o script só
+ * carrega uma vez por página, trocar o `bpmpi_config` a cada tentativa não
+ * adiantava: a 2ª tentativa em diante entregava o resultado aos callbacks da
+ * 1ª, já encerrada — e a tela dizia "A verificação no banco não foi concluída"
+ * mesmo com o cliente tendo confirmado no banco (2026-12-13, cliente que
+ * tentou de novo depois de uma recusa). Agora o objeto fixo só repassa para
+ * quem estiver tentando no momento.
+ */
+type SdkHandlers = {
+  onSuccess: (event: unknown) => void;
+  onUnenrolled: (event: unknown) => void;
+  onFailure: (event: unknown) => void;
+  onDisabled: (event: unknown) => void;
+  onUnsupportedBrand: (event: unknown) => void;
+  onError: (event: unknown) => void;
+};
+let activeHandlers: SdkHandlers | null = null;
+
+function installConfig(environment: keyof typeof SDK_URL) {
+  const relay = (name: keyof SdkHandlers) => (event: unknown) => activeHandlers?.[name](event);
+  // O SDK chama `bpmpi_config()` — tem que ser FUNÇÃO (lição: objeto dá
+  // "bpmpi_config is not a function").
+  window.bpmpi_config = () => ({
+    Environment: environment,
+    Debug: environment === "SDB",
+    onReady: () => {},
+    onSuccess: relay("onSuccess"),
+    onUnenrolled: relay("onUnenrolled"),
+    onFailure: relay("onFailure"),
+    onDisabled: relay("onDisabled"),
+    onUnsupportedBrand: relay("onUnsupportedBrand"),
+    onError: relay("onError"),
+  });
+}
 
 function loadSdk(environment: keyof typeof SDK_URL): Promise<void> {
   loaded[environment] ??= new Promise<void>((resolve, reject) => {
@@ -149,6 +205,12 @@ async function authenticateCard(params: AuthParams & { method: "Credit" | "Debit
   if (!token) {
     throw new ThreeDsError("TOKEN_ERROR", "Não conseguimos iniciar a verificação do banco. Tente de novo.");
   }
+  // Script já carregado nesta página com um token que vence antes de a
+  // tentativa terminar: ela voltaria 401. Melhor recarregar já.
+  const kept = scriptTokenExpiresAt[token.environment];
+  if (loaded[token.environment] && kept !== undefined && kept - Date.now() < TOKEN_SAFETY_MS) {
+    throw new ThreeDsError("EXPIRED", EXPIRED_MESSAGE, "token do script vencido");
+  }
 
   const [month, year] = params.card.expiry.split("/");
   setField("bpmpi_auth", "true");
@@ -168,7 +230,7 @@ async function authenticateCard(params: AuthParams & { method: "Credit" | "Debit
   setField("bpmpi_cardalias", params.card.holder);
 
   try {
-    return await runSdk(token.environment, MESSAGES[params.method]);
+    return await runSdk(token.environment, MESSAGES[params.method], token.expiresAt);
   } finally {
     clearFields();
   }
@@ -177,17 +239,21 @@ async function authenticateCard(params: AuthParams & { method: "Credit" | "Debit
 function runSdk(
   environment: keyof typeof SDK_URL,
   messages: (typeof MESSAGES)[keyof typeof MESSAGES],
+  tokenExpiresAt: number,
 ): Promise<ThreeDsPayload> {
   return new Promise<ThreeDsPayload>((resolve, reject) => {
     let settled = false;
     let cardinalRetried = false;
     let challengeIframe: Element | null = null;
+    // Quando a janela do banco apareceu — vai no log se ela fechar sem resposta.
+    let challengeOpenedAt: number | null = null;
 
     const finish = (done: () => void) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
       observer.disconnect();
+      if (activeHandlers === handlers) activeHandlers = null;
       done();
     };
     const fail = (code: ThreeDsErrorCode, message: string, detail?: string) =>
@@ -207,15 +273,24 @@ function runSdk(
         for (const node of Array.from(mutation.addedNodes)) {
           if (!(node instanceof Element)) continue;
           const iframe = node.id === CHALLENGE_IFRAME_ID ? node : node.querySelector(`#${CHALLENGE_IFRAME_ID}`);
-          if (iframe) challengeIframe = iframe;
+          if (iframe) {
+            challengeIframe = iframe;
+            challengeOpenedAt ??= Date.now();
+          }
         }
         for (const node of Array.from(mutation.removedNodes)) {
           if (!challengeIframe) continue;
           if (node === challengeIframe || (node instanceof Element && node.contains(challengeIframe))) {
             challengeIframe = null;
+            // Quanto tempo a janela ficou aberta (até fechar, sem a espera abaixo).
+            const openFor = challengeOpenedAt ? Math.round((Date.now() - challengeOpenedAt) / 1000) : null;
             setTimeout(() => {
               if (!settled && !challengeIframe) {
-                fail("FAILURE", "A verificação no banco não foi concluída. Tente de novo.");
+                fail(
+                  "FAILURE",
+                  "A verificação no banco não foi concluída. Tente de novo.",
+                  `${CHALLENGE_CLOSED_DETAIL}${openFor !== null ? ` (aberta por ${openFor} s)` : ""}`,
+                );
               }
             }, CHALLENGE_GRACE_MS);
           }
@@ -242,12 +317,7 @@ function runSdk(
       }
     };
 
-    // O SDK chama `bpmpi_config()` — tem que ser FUNÇÃO (lição: objeto dá
-    // "bpmpi_config is not a function").
-    window.bpmpi_config = () => ({
-      Environment: environment,
-      Debug: environment === "SDB",
-      onReady: () => {},
+    const handlers: SdkHandlers = {
       onSuccess: (event: unknown) => {
         const d = detail<{ Cavv?: string; Eci?: string; Xid?: string; ReferenceId?: string; Version?: string }>(event);
         finish(() =>
@@ -265,7 +335,10 @@ function runSdk(
         const d = detail<{ Eci?: string }>(event);
         finish(() => resolve({ eci: String(d.Eci ?? "") }));
       },
-      onFailure: () => fail("FAILURE", messages.failure, "onFailure"),
+      onFailure: (event: unknown) => {
+        const d = detail<{ Eci?: string; Version?: string }>(event);
+        fail("FAILURE", messages.failure, `onFailure eci ${d?.Eci ?? "-"} versão ${d?.Version ?? "-"}${challengeOpenedAt ? " (com janela do banco)" : ""}`);
+      },
       onDisabled: () => fail("DISABLED", messages.disabled),
       onUnsupportedBrand: () => fail("UNSUPPORTED_BRAND", messages.brand),
       onError: (event: unknown) => {
@@ -275,11 +348,21 @@ function runSdk(
           setTimeout(() => !settled && authenticate(), 1000);
           return;
         }
+        // Token recusado pela Braspag (o script responde "MPI900 ... (401)"):
+        // rede de segurança do `EXPIRED`, caso o token caia antes da hora.
+        if (d?.ReturnCode === "MPI900" && /\(401\)/.test(String(d?.ReturnMessage ?? ""))) {
+          fail("EXPIRED", EXPIRED_MESSAGE, `onError ${d.ReturnCode}: ${d.ReturnMessage ?? "-"}`);
+          return;
+        }
         // Diagnóstico (2026-12-09): venda real recusada com "sdk_error" e nada
         // dizia o porquê. Vai o código e o texto do SDK, nunca dado do cartão.
         fail("SDK_ERROR", "Erro na verificação do banco. Tente de novo.", `onError ${d?.ReturnCode ?? "-"}: ${d?.ReturnMessage ?? "-"}`);
       },
-    });
+    };
+    activeHandlers = handlers;
+    installConfig(environment);
+    // 1ª carga nesta página: é este o token que o script vai guardar.
+    if (!loaded[environment]) scriptTokenExpiresAt[environment] = tokenExpiresAt;
 
     loadSdk(environment)
       .then(authenticate)

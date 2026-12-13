@@ -68,6 +68,7 @@ export function ChatsBoard({
   const [conversation, setConversation] = useState(detail?.conversation ?? null);
   const [messages, setMessages] = useState<StaffMessage[]>(detail?.messages ?? []);
   const { socket, status } = useSupportSocket(true);
+  const router = useRouter();
 
   // A página nova do servidor substitui o estado local. A lista e a conversa são
   // lidas EM PARALELO, então a linha da conversa aberta ainda chega "não lida"
@@ -113,13 +114,24 @@ export function ChatsBoard({
       }
     };
 
+    // Reconexão (2026-12-13): mensagens e conversas novas que chegaram com o
+    // socket caído não vêm pelo socket. Relê a lista e a conversa aberta do
+    // servidor (a página nova substitui o estado local, efeitos acima).
+    let connectedOnce = socket.connected;
+    const onConnect = () => {
+      if (connectedOnce) router.refresh();
+      connectedOnce = true;
+    };
+
     socket.on("equipe:mensagem", onMessage);
     socket.on("equipe:conversa", upsert);
+    socket.on("connect", onConnect);
     return () => {
       socket.off("equipe:mensagem", onMessage);
       socket.off("equipe:conversa", upsert);
+      socket.off("connect", onConnect);
     };
-  }, [socket]);
+  }, [socket, router]);
 
   return (
     // CELULAR (2026-11-02): como app de mensagens — abaixo de `lg` aparece a

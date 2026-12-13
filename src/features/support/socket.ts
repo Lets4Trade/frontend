@@ -48,24 +48,61 @@ function acquire(): Socket | null {
   socket = created;
   setStatus("conectando");
 
-  created.on("connect", () => setStatus("online"));
-  created.on("disconnect", () => setStatus("offline"));
-
-  // Uma renovação por conexão: com a aba aberta há mais de 15 minutos a
-  // reconexão leva um access vencido e o servidor recusa. Renova e tenta de
-  // novo UMA vez — se falhar outra vez, a sessão acabou de verdade.
+  // Renova a sessão e reconecta. UMA tentativa por queda: se a conexão nova
+  // também for recusada, a sessão acabou de verdade (conta desativada, senha
+  // trocada, logout em outra aba) e insistir só martelaria o servidor. O
+  // contador zera a cada conexão bem-sucedida — antes ele valia para a vida
+  // inteira do socket, e a SEGUNDA expiração já deixava o chat morto.
   let retried = false;
+  const reauthenticate = () => {
+    if (retried) return;
+    retried = true;
+    void refreshSession().then((renewed) => {
+      if (renewed && socket === created && !created.connected) created.connect();
+    });
+  };
+
+  created.on("connect", () => {
+    retried = false;
+    setStatus("online");
+  });
+
+  // O servidor DERRUBA a conexão quando o token de acesso vence (~15 min,
+  // `expireWithToken` no gateway). Nesse caso ("io server disconnect") o
+  // socket.io NÃO reconecta sozinho — com a aba aberta, o chat parava de
+  // receber mensagens até recarregar a página (2026-12-13). Queda de rede
+  // ("transport close" etc.) o próprio socket.io já reconecta.
+  created.on("disconnect", (reason) => {
+    setStatus("offline");
+    if (reason === "io server disconnect") reauthenticate();
+  });
+
+  // Recusa no handshake (access vencido) também não reconecta sozinha.
   created.on("connect_error", (error) => {
     setStatus("offline");
-    if (error.message === "unauthenticated" && !retried) {
-      retried = true;
-      void refreshSession().then((renewed) => {
-        if (renewed && socket === created) created.connect();
-      });
-    }
+    if (error.message === "unauthenticated") reauthenticate();
   });
 
   return created;
+}
+
+/**
+ * Rede de segurança: ao voltar para a aba (ou a rede voltar) com o socket
+ * parado — renovação que falhou por rede, notebook que dormiu —, tenta de novo.
+ * `active` é o socket.io ainda tentando sozinho: aí não precisa.
+ */
+function wakeUp() {
+  if (!socket || socket.connected || socket.active) return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  const current = socket;
+  void refreshSession().then(() => {
+    if (socket === current && !current.connected) current.connect();
+  });
+}
+
+if (typeof window !== "undefined") {
+  document.addEventListener("visibilitychange", wakeUp);
+  window.addEventListener("online", wakeUp);
 }
 
 function release() {

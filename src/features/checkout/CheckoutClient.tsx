@@ -30,13 +30,14 @@ import {
 import {
   fetchSopToken,
   payPayment,
+  reportCheckoutEvent,
   type PaymentCallResult,
   type SopCardPayload,
   type ThreeDsPayload,
   type ThreeDsSkipReason,
 } from "@/features/payment/api";
 import { SopError, tokenizeCard } from "@/features/payment/silentOrderPost";
-import { authenticateCredit, ThreeDsError, type ThreeDsErrorCode } from "@/features/payment/threeDs";
+import { authenticateCredit, CHALLENGE_CLOSED_DETAIL, ThreeDsError, type ThreeDsErrorCode } from "@/features/payment/threeDs";
 import {
   cartSignature,
   clearPendingPayment,
@@ -420,8 +421,23 @@ export function CheckoutClient({
         else threeDsSkip = auth.eci ? "unenrolled" : "no_cavv";
       } catch (error) {
         if (error instanceof ThreeDsError && error.code === "FAILURE") {
+          const closed = error.detail?.startsWith(CHALLENGE_CLOSED_DETAIL) ?? false;
+          reportCheckoutEvent(
+            pending.id,
+            closed ? "3ds_challenge_closed" : "3ds_failure",
+            // A etapa já diz "janela fechou": vai só o tempo ("aberta por 42 s").
+            closed ? error.detail!.slice(CHALLENGE_CLOSED_DETAIL.length).replace(/[()]/g, "").trim() : error.detail,
+          );
           setIsSubmitting(false);
           setFormError(error.message);
+          return;
+        }
+        // Token do 3DS que o script guardou venceu (2026-12-13): só uma página
+        // nova carrega o script com outro. O cartão digitado não é guardado.
+        if (error instanceof ThreeDsError && error.code === "EXPIRED") {
+          reportCheckoutEvent(pending.id, "3ds_expired", error.detail);
+          setFormError(error.message);
+          window.setTimeout(() => window.location.reload(), 2500);
           return;
         }
         threeDsSkip = error instanceof ThreeDsError ? SKIP_REASON[error.code] : "sdk_error";
@@ -439,6 +455,7 @@ export function CheckoutClient({
     if (method !== "pix" && !usingSavedCard) {
       const access = await fetchSopToken(pending.id);
       if (access.status === "error") {
+        reportCheckoutEvent(pending.id, "sop_token");
         setIsSubmitting(false);
         setFormError("Não conseguimos preparar o pagamento no cartão. Tente de novo em instantes ou pague com PIX.");
         return;
@@ -462,6 +479,7 @@ export function CheckoutClient({
             expiry: card!.expiry,
           };
         } catch (error) {
+          reportCheckoutEvent(pending.id, "sop_tokenize", error instanceof Error ? error.message : String(error));
           setIsSubmitting(false);
           setFormError(
             error instanceof SopError ? error.message : "Não conseguimos validar o cartão. Tente de novo ou pague com PIX.",
@@ -502,13 +520,19 @@ export function CheckoutClient({
                   ...(threeDsSkip ? { threeDsSkip } : {}),
                   ...(threeDsDetail ? { threeDsDetail } : {}),
                 });
-    } catch {
+    } catch (error) {
+      if (method !== "pix") reportCheckoutEvent(pending.id, "pay_network", error instanceof Error ? error.message : undefined);
       setIsSubmitting(false);
       setFormError("Não conseguimos processar o pagamento. Tente de novo em instantes.");
       return;
     }
 
     if (!result.ok) {
+      // Recusa ANTES do serviço (validação 400, teto 429, 5xx) não deixa linha
+      // no log do servidor; as recusas do serviço (402/422) já deixam.
+      if (method !== "pix" && (result.status === 400 || result.status === 429 || result.status >= 500)) {
+        reportCheckoutEvent(pending.id, "pay_rejected", `HTTP ${result.status}: ${result.message}`);
+      }
       setIsSubmitting(false);
       if (result.status === 401) {
         router.push(CHECKOUT_LOGIN_HREF);
@@ -1013,6 +1037,7 @@ const SKIP_REASON: Record<ThreeDsErrorCode, ThreeDsSkipReason> = {
   UNSUPPORTED_BRAND: "unsupported_brand",
   TOKEN_ERROR: "token_error",
   SDK_ERROR: "sdk_error",
+  EXPIRED: "token_error",
 };
 
 function MethodRadio({
