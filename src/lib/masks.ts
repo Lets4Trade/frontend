@@ -1,5 +1,5 @@
 /**
- * Máscaras de entrada — telefone, CNPJ e validade do cartão.
+ * Máscaras de entrada — telefone, CNPJ, CPF, CEP, número e validade do cartão.
  *
  * Funções PURAS (texto → texto formatado), usadas pelo `TextField` a cada
  * tecla e também na exibição de valores antigos. Formatar é UX: quem valida é
@@ -8,7 +8,7 @@
  * meio da digitação.
  */
 
-export type MaskKind = "phone" | "cnpj" | "cardExpiry";
+export type MaskKind = "phone" | "cnpj" | "cpf" | "cep" | "cardNumber" | "cardExpiry";
 
 const MAX_PHONE_DIGITS = 15; // E.164
 
@@ -103,9 +103,45 @@ export function formatCardExpiry(raw: string): string {
   return `${digits.slice(0, 2)}/${digits.slice(2)}`;
 }
 
+/** CPF, formatado enquanto se digita: `000.000.000-00` (checkout, 2026-12-13). */
+export function formatCpf(raw: string): string {
+  const d = raw.replace(/\D/g, "").slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+/** CEP, formatado enquanto se digita: `00000-000` (checkout, 2026-12-13). */
+export function formatCep(raw: string): string {
+  const d = raw.replace(/\D/g, "").slice(0, 8);
+  return d.length <= 5 ? d : `${d.slice(0, 5)}-${d.slice(5)}`;
+}
+
+/**
+ * Número do cartão em grupos, como impresso (2026-12-13, pedido do usuário):
+ * `0000 0000 0000 0000`; Amex (34/37) em `0000 000000 00000`. Até 19 dígitos.
+ * Quem lê o campo tira os espaços (`replace(/\D/g, "")`).
+ */
+export function formatCardNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 19);
+  const groups = /^3[47]/.test(digits) ? [4, 6, 5] : [4, 4, 4, 4, 3];
+  const parts: string[] = [];
+  let index = 0;
+  for (const size of groups) {
+    if (index >= digits.length) break;
+    parts.push(digits.slice(index, index + size));
+    index += size;
+  }
+  return parts.join(" ");
+}
+
 export const MASKS: Record<MaskKind, (raw: string) => string> = {
   phone: formatPhone,
   cnpj: formatCnpj,
+  cpf: formatCpf,
+  cep: formatCep,
+  cardNumber: formatCardNumber,
   cardExpiry: formatCardExpiry,
 };
 

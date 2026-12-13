@@ -195,7 +195,7 @@ export function sandboxPayPix(id: string) {
 
 export async function fetchThreeDsToken(
   id: string,
-): Promise<{ accessToken: string; environment: "SDB" | "PRD"; expiresAt: number } | null> {
+): Promise<{ accessToken: string; environment: "SDB" | "PRD"; expiresAt: number; fields: Record<string, string> } | null> {
   if (API_URL === "") return null;
   try {
     const response = await fetchWithSession(
@@ -204,7 +204,7 @@ export async function fetchThreeDsToken(
     );
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      data?: { accessToken?: string; environment?: string; expiresAt?: string };
+      data?: { accessToken?: string; environment?: string; expiresAt?: string; fields?: unknown };
     };
     const token = body.data?.accessToken;
     if (!token) return null;
@@ -212,7 +212,59 @@ export async function fetchThreeDsToken(
     // ele sempre garantiu, 5 minutos — mais cedo recarrega, nunca mais tarde.
     const parsed = Date.parse(body.data?.expiresAt ?? "");
     const expiresAt = Number.isFinite(parsed) ? parsed : Date.now() + 5 * 60_000;
-    return { accessToken: token, environment: body.data?.environment === "PRD" ? "PRD" : "SDB", expiresAt };
+    return {
+      accessToken: token,
+      environment: body.data?.environment === "PRD" ? "PRD" : "SDB",
+      expiresAt,
+      fields: buyerFields(body.data?.fields),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Campos do comprador que o backend montou para o 3DS (2026-12-13): conta,
+ * contato, histórico, itens, IP. Só `bpmpi_*` com texto curto — viram
+ * `<input>` na página, e nada fora disso entra por aqui.
+ */
+export function buyerFields(raw: unknown): Record<string, string> {
+  const fields: Record<string, string> = {};
+  if (!raw || typeof raw !== "object") return fields;
+  for (const [key, value] of Object.entries(raw)) {
+    if (/^bpmpi_[a-z0-9_]{1,60}$/i.test(key) && typeof value === "string" && value.length <= 300) {
+      fields[key] = value;
+    }
+  }
+  return fields;
+}
+
+export type CepAddress = { zipCode: string; street: string; district: string; city: string; state: string };
+
+/**
+ * Endereço pelo CEP (2026-12-13), pelo backend. `null` = não achou ou falhou:
+ * a tela mostra os campos vazios para preencher à mão.
+ */
+export async function fetchCep(cep: string, signal?: AbortSignal): Promise<CepAddress | null> {
+  const digits = cep.replace(/\D/g, "");
+  if (API_URL === "" || digits.length !== 8) return null;
+  try {
+    const response = await fetch(`${API_URL}/payments/cep/${digits}`, {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      signal,
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { data?: Partial<CepAddress> | null };
+    const data = body.data;
+    if (!data || typeof data.city !== "string" || typeof data.state !== "string") return null;
+    return {
+      zipCode: digits,
+      street: typeof data.street === "string" ? data.street : "",
+      district: typeof data.district === "string" ? data.district : "",
+      city: data.city,
+      state: data.state,
+    };
   } catch {
     return null;
   }

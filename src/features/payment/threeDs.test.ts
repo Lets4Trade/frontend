@@ -10,12 +10,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tokenTtl = { ms: 20 * 60_000 };
 vi.mock("./api", () => ({
-  fetchThreeDsToken: vi.fn(async () => ({ accessToken: "token-mpi", environment: "SDB", expiresAt: Date.now() + tokenTtl.ms })),
+  fetchThreeDsToken: vi.fn(async () => ({
+    accessToken: "token-mpi",
+    environment: "SDB",
+    expiresAt: Date.now() + tokenTtl.ms,
+    // O que o backend monta do comprador (2026-12-13).
+    fields: { bpmpi_billto_contactname: "Fulano de Tal", bpmpi_device_channel: "Browser", bpmpi_cart_1_name: "Item" },
+  })),
 }));
 
 type Captured = Record<string, (event?: unknown) => void>;
 let results: Array<{ kind: "onSuccess" | "onFailure" | "onError" | "closeChallenge"; event?: unknown }> = [];
 let scriptLoads = 0;
+/** Os campos `bpmpi_*` que estavam na página quando o banco foi chamado. */
+let pageFields: Record<string, string> = {};
 
 function installFakeBraspagScript() {
   const original = document.head.appendChild.bind(document.head);
@@ -26,6 +34,9 @@ function installFakeBraspagScript() {
       // Como o script real: lê a config na carga e nunca mais.
       const captured = window.bpmpi_config!() as Captured;
       window.bpmpi_authenticate = () => {
+        pageFields = Object.fromEntries(
+          Array.from(document.querySelectorAll<HTMLInputElement>("input[data-three-ds]")).map((input) => [input.className, input.value]),
+        );
         const next = results.shift()!;
         if (next.kind === "closeChallenge") {
           // Banco abre a janela (iframe da Cardinal), ela fecha e nada responde.
@@ -66,6 +77,41 @@ describe("3DS no crédito — tentativas na mesma página", () => {
     spy.mockRestore();
     vi.useRealTimers();
     document.head.querySelectorAll("script").forEach((script) => script.remove());
+  });
+
+  it("manda ao banco os dados do comprador e o endereço de cobrança, e apaga tudo no fim", async () => {
+    const { authenticateCredit } = await import("./threeDs");
+
+    results.push({ kind: "onSuccess", event: { Cavv: "cavv-1", Eci: "05" } });
+    await authenticateCredit({
+      ...params,
+      billing: {
+        cpf: "52998224725",
+        zipCode: "01310100",
+        street: "Avenida Paulista",
+        streetNumber: "1000",
+        district: "Bela Vista",
+        city: "São Paulo",
+        state: "SP",
+      },
+    });
+
+    expect(pageFields).toMatchObject({
+      bpmpi_billto_contactname: "Fulano de Tal",
+      bpmpi_device_channel: "Browser",
+      bpmpi_cart_1_name: "Item",
+      bpmpi_billto_customerid: "52998224725",
+      bpmpi_billto_zipcode: "01310100",
+      bpmpi_billto_street1: "Avenida Paulista, 1000",
+      bpmpi_billto_street2: "Bela Vista",
+      bpmpi_billto_city: "São Paulo",
+      bpmpi_billto_state: "SP",
+      bpmpi_billto_country: "BR",
+      bpmpi_cardnumber: "4000000000002503",
+    });
+    // O nome do titular não vai mais como "apelido do cartão".
+    expect(pageFields).not.toHaveProperty("bpmpi_cardalias");
+    expect(document.querySelectorAll("input[data-three-ds]")).toHaveLength(0);
   });
 
   it("a 2ª tentativa recebe o resultado do banco (script carregado uma vez só)", async () => {
@@ -140,5 +186,29 @@ describe("3DS no crédito — tentativas na mesma página", () => {
     });
     await vi.advanceTimersByTimeAsync(42_000 + 15_000 + 100);
     await outcome;
+  });
+});
+
+describe("billingFields", () => {
+  it("rua sem número, sem bairro, UF minúscula e textos longos", async () => {
+    const { billingFields } = await import("./threeDs");
+    expect(
+      billingFields({
+        cpf: "529.982.247-25",
+        zipCode: "01310-100",
+        street: "R".repeat(80),
+        streetNumber: "",
+        district: "  ",
+        city: "C".repeat(70),
+        state: "sp",
+      }),
+    ).toEqual({
+      bpmpi_billto_customerid: "52998224725",
+      bpmpi_billto_zipcode: "01310100",
+      bpmpi_billto_street1: "R".repeat(60),
+      bpmpi_billto_city: "C".repeat(50),
+      bpmpi_billto_state: "SP",
+      bpmpi_billto_country: "BR",
+    });
   });
 });

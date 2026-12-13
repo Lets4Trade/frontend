@@ -63,6 +63,8 @@ import {
 } from "./actions";
 import { CHECKOUT_LOGIN_HREF } from "./loginHref";
 import { cardSchema, pixSchema, savedCardSchema } from "./schema";
+import { billingSchema, type Billing } from "./billing";
+import { BillingFields } from "./BillingFields";
 import { NEW_CARD, SaveCardCheckbox, SavedCardPicker } from "./SavedCardPicker";
 import { CopyOrderButton } from "./CopyOrderButton";
 import { orderText, whatsappWithText } from "./orderText";
@@ -305,18 +307,36 @@ export function CheckoutClient({
       notes: read("notes"),
     });
 
-    if (!parsed.success) {
+    // CPF e endereço de cobrança (2026-12-13): só no cartão DIGITADO, que é o
+    // que passa pela verificação do banco.
+    const needsBilling = !freeOrder && method !== "pix" && !usingSavedCard;
+    const billingParsed = needsBilling
+      ? billingSchema.safeParse({
+          cpf: read("cpf"),
+          zipCode: read("zipCode"),
+          street: read("street"),
+          streetNumber: read("streetNumber"),
+          district: read("district"),
+          city: read("city"),
+          state: read("state"),
+        })
+      : null;
+
+    if (!parsed.success || (billingParsed && !billingParsed.success)) {
       const next: FieldErrors = {};
-      for (const [key, messages] of Object.entries(
-        parsed.error.flatten().fieldErrors,
-      )) {
-        const first = messages?.[0];
+      const all = {
+        ...(parsed.success ? {} : parsed.error.flatten().fieldErrors),
+        ...(billingParsed && !billingParsed.success ? billingParsed.error.flatten().fieldErrors : {}),
+      };
+      for (const [key, messages] of Object.entries(all)) {
+        const first = (messages as string[] | undefined)?.[0];
         if (first) next[key] = first;
       }
       setFieldErrors(next);
       setFormError(null);
       return;
     }
+    const billing: Billing | undefined = billingParsed?.success ? billingParsed.data : undefined;
 
     setFieldErrors({});
     setFormError(null);
@@ -420,6 +440,7 @@ export function CheckoutClient({
           amountCents: pending.amountCents + cardFeeCents(pending.amountCents),
           card: card!,
           installments: effectiveInstallments,
+          billing,
         });
         if (auth.cavv) threeDs = auth;
         else threeDsSkip = auth.eci ? "unenrolled" : "no_cavv";
@@ -745,10 +766,10 @@ export function CheckoutClient({
                   name="number"
                   label="Número do cartão *"
                   type="text"
-                  inputMode="numeric"
+                  // Espaços a cada 4 dígitos (2026-12-13); teclado e tamanho vêm da máscara.
+                  mask="cardNumber"
                   autoComplete="cc-number"
-                  maxLength={23}
-                  placeholder="**** **** **** ****"
+                  placeholder="0000 0000 0000 0000"
                   error={fieldErrors.number}
                 />
                 <div className="grid grid-cols-2 gap-x-[16px] lg:grid-cols-[225px_225px] lg:gap-x-[26px]">
@@ -773,6 +794,7 @@ export function CheckoutClient({
                     error={fieldErrors.cvv}
                   />
                 </div>
+                  <BillingFields errors={fieldErrors} />
                   {SAVED_CARDS_ENABLED ? <SaveCardCheckbox checked={saveCard} onChange={setSaveCard} /> : null}
                 </>
               )}

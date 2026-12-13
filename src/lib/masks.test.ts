@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCardExpiry, formatCnpj, formatPhone } from "./masks";
+import { formatCardExpiry, formatCardNumber, formatCep, formatCnpj, formatCpf, formatPhone } from "./masks";
 
 describe("formatPhone", () => {
   it("formata celular e fixo nacionais", () => {
@@ -87,5 +87,46 @@ describe("formatCardExpiry", () => {
     expect(formatCardExpiry("12")).toBe("12/");
     expect(formatCardExpiry("1/")).toBe("1");
     expect(formatCardExpiry("")).toBe("");
+  });
+});
+
+describe("formatCpf", () => {
+  it.each([
+    ["", ""],
+    ["529", "529"],
+    ["5299", "529.9"],
+    ["5299822", "529.982.2"],
+    ["52998224725", "529.982.247-25"],
+    ["529.982.247-2599", "529.982.247-25"],
+  ])("%s → %s", (raw, expected) => {
+    expect(formatCpf(raw)).toBe(expected);
+  });
+});
+
+describe("formatCep", () => {
+  it.each([
+    ["", ""],
+    ["01310", "01310"],
+    ["013101", "01310-1"],
+    ["01310100", "01310-100"],
+    ["01310-1009", "01310-100"],
+  ])("%s → %s", (raw, expected) => {
+    expect(formatCep(raw)).toBe(expected);
+  });
+});
+
+describe("formatCardNumber", () => {
+  it.each([
+    ["", ""],
+    ["4000", "4000"],
+    ["40000", "4000 0"],
+    ["4000000000001000", "4000 0000 0000 1000"],
+    ["4000 0000 0000 1000", "4000 0000 0000 1000"],
+    ["6062826786276634123", "6062 8267 8627 6634 123"],
+    ["60628267862766341239", "6062 8267 8627 6634 123"],
+    ["378282246310005", "3782 822463 10005"],
+    ["3782822463", "3782 822463"],
+  ])("%s → %s", (raw, expected) => {
+    expect(formatCardNumber(raw)).toBe(expected);
   });
 });

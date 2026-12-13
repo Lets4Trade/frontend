@@ -11,7 +11,7 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   /** Mensagem de erro já traduzida. Quando presente, o campo entra em estado inválido. */
   error?: string;
   /**
-   * Máscara aplicada a cada tecla (`phone`, `cnpj` ou `cardExpiry`, ver `lib/masks.ts`).
+   * Máscara aplicada a cada tecla (`phone`, `cnpj`, `cpf`, `cep`, `cardNumber` ou `cardExpiry`, ver `lib/masks.ts`).
    *
    * Funciona com campo controlado (`value` + `onChange`) e não controlado
    * (`defaultValue` + `FormData`): a máscara reescreve o próprio `<input>`
@@ -30,6 +30,11 @@ const MASK_ATTRS: Record<MaskKind, InputHTMLAttributes<HTMLInputElement>> = {
   // "MM/AA" tem 5, mas o campo aceita 7 para um "12/2025" colado chegar
   // inteiro à máscara, que o reduz a "12/25".
   cardExpiry: { inputMode: "numeric", maxLength: 7 },
+  // "000.000.000-00" tem 14; "00000-000", 9.
+  cpf: { inputMode: "numeric", maxLength: 14 },
+  cep: { inputMode: "numeric", maxLength: 9 },
+  // 19 dígitos em 5 grupos: 23 com os espaços.
+  cardNumber: { inputMode: "numeric", maxLength: 23 },
 };
 
 /**

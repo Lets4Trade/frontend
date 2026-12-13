@@ -57,6 +57,19 @@ type AuthParams = {
   /** Tem que ser IDÊNTICO ao valor cobrado: divergência invalida o CAVV. */
   amountCents: number;
   card: { number: string; holder: string; expiry: string };
+  /** Endereço de cobrança e CPF digitados no checkout (2026-12-13). */
+  billing?: BillingInfo;
+};
+
+/** Só dígitos no CPF e no CEP; UF com 2 letras. */
+export type BillingInfo = {
+  cpf: string;
+  zipCode: string;
+  street: string;
+  streetNumber: string;
+  district: string;
+  city: string;
+  state: string;
 };
 
 const SDK_URL = {
@@ -161,6 +174,31 @@ function setField(className: string, value: string) {
   input.value = value;
 }
 
+/**
+ * Endereço de cobrança nos formatos da tabela de classes da Cielo: CEP com 8
+ * dígitos, UF com 2 letras, rua + número em `street1` (até 60) e bairro em
+ * `street2`. Campo vazio fica fora.
+ */
+export function billingFields(billing: BillingInfo): Record<string, string> {
+  const cut = (value: string, max: number) => value.replace(/\s+/g, " ").trim().slice(0, max);
+  const street1 = cut([billing.street, billing.streetNumber].map((part) => part.trim()).filter(Boolean).join(", "), 60);
+  const fields: Record<string, string> = {
+    bpmpi_billto_customerid: billing.cpf.replace(/\D/g, ""),
+    bpmpi_billto_zipcode: billing.zipCode.replace(/\D/g, "").slice(0, 8),
+    bpmpi_billto_city: cut(billing.city, 50),
+    bpmpi_billto_state: cut(billing.state, 2).toUpperCase(),
+    bpmpi_billto_country: "BR",
+  };
+  if (street1) fields.bpmpi_billto_street1 = street1;
+  const district = cut(billing.district, 60);
+  if (district) fields.bpmpi_billto_street2 = district;
+  return fields;
+}
+
+function setBillingFields(billing: BillingInfo) {
+  for (const [name, value] of Object.entries(billingFields(billing))) setField(name, value);
+}
+
 function clearFields() {
   document.querySelectorAll("input[data-three-ds]").forEach((input) => input.remove());
 }
@@ -213,6 +251,13 @@ async function authenticateCard(params: AuthParams & { method: "Credit" | "Debit
   }
 
   const [month, year] = params.card.expiry.split("/");
+  // Dados do comprador (2026-12-13): a Cielo marca nome, endereço, IP, canal,
+  // site e tipo de compra como obrigatórios, e "quanto maior a quantidade de
+  // campos parametrizados, é maior a chance de ter uma autenticação
+  // transparente". Até aqui iam só cartão e valor — e o Nubank recusava quase
+  // sempre. Primeiro o que o backend montou; os campos abaixo vêm por cima.
+  for (const [name, value] of Object.entries(token.fields ?? {})) setField(name, value);
+  if (params.billing) setBillingFields(params.billing);
   setField("bpmpi_auth", "true");
   setField("bpmpi_auth_notifyonly", "false");
   setField("bpmpi_auth_suppresschallenge", "false");
@@ -227,7 +272,8 @@ async function authenticateCard(params: AuthParams & { method: "Credit" | "Debit
   setField("bpmpi_cardnumber", params.card.number);
   setField("bpmpi_cardexpirationmonth", month);
   setField("bpmpi_cardexpirationyear", `20${year}`);
-  setField("bpmpi_cardalias", params.card.holder);
+  // `bpmpi_cardalias` ia com o nome do titular até 2026-12-13, mas é o APELIDO
+  // do cartão na loja (cartão salvo) — não temos, então não vai.
 
   try {
     return await runSdk(token.environment, MESSAGES[params.method], token.expiresAt);
