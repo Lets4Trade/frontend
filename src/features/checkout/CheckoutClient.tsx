@@ -44,6 +44,7 @@ import {
   readPendingPayment,
   savePendingPayment,
 } from "@/features/payment/pendingPayment";
+import { forgetOpenPayment, rememberOpenPayment } from "@/features/cart/openPayments";
 import {
   CREDIT_CARD_FEE_BPS,
   DEFAULT_MIN_INSTALLMENT_CENTS,
@@ -106,8 +107,9 @@ type FieldErrors = Record<string, string>;
  * autentica antes no banco (3DS, `authenticateDebit`).
  *
  * Recusa não recria o pedido: a próxima tentativa cobra o MESMO pagamento
- * (`pendingPayment.ts`). Aprovado, PIX gerado ou banco aberto, o carrinho é
- * esvaziado e a pessoa segue para `/pagamento/[id]`.
+ * (`pendingPayment.ts`). Aprovado na hora, o carrinho é esvaziado; PIX gerado
+ * ou banco aberto, o carrinho FICA até o pagamento ser confirmado (2026-12-13,
+ * `cart/openPayments.ts`). Nos dois casos a pessoa segue para `/pagamento/[id]`.
  */
 export function CheckoutClient({
   loyalty,
@@ -223,8 +225,10 @@ export function CheckoutClient({
    * ficaria negativo.
    */
   // Teto das coins = o que sobra DEPOIS do cupom; cupom que não aceita coins zera.
+  // O saldo conta as coins presas numa compra em aberto (2026-12-13): fechar
+  // este carrinho cancela a anterior ANTES do resgate, e elas voltam a valer.
   const maxCoins = loyalty && !couponBlocksCoins
-    ? Math.min(loyalty.coins, Math.floor((subtotal - couponTotal) / coinCents))
+    ? Math.min(loyalty.coins + (loyalty.heldCoins ?? 0), Math.floor((subtotal - couponTotal) / coinCents))
     : 0;
   const coins = useCoins ? maxCoins : 0;
   const discount = coins * coinCents;
@@ -368,7 +372,7 @@ export function CheckoutClient({
       }
       // Carrinho coberto inteiro por coins ou cupom: nada a cobrar, nada de gateway.
       if (created.payment.status === "PAID") {
-        goToPayment(created.payment.id);
+        goToPayment(created.payment.id, true);
         return;
       }
       pending = { ...created.payment, signature };
@@ -546,7 +550,7 @@ export function CheckoutClient({
 
     const payment = result.payment;
     if (payment.status === "PAID" || payment.pix || payment.processing) {
-      goToPayment(payment.id);
+      goToPayment(payment.id, payment.status === "PAID", pending.expiresAt);
       return;
     }
 
@@ -586,9 +590,26 @@ export function CheckoutClient({
     setCouponNote(null);
   }
 
-  function goToPayment(id: string) {
-    clear();
-    clearPendingPayment();
+  /**
+   * Pago na hora → o carrinho esvazia. PIX gerado ou banco analisando
+   * (2026-12-13, pedido do usuário) → o carrinho FICA até o pagamento ser
+   * confirmado: quem abre o PIX e volta para pôr mais um item não perde o que
+   * tinha. O pagamento pendente também fica guardado na aba — voltando sem
+   * mudar nada, a próxima tentativa cobra o MESMO pedido. Ao confirmar, só as
+   * linhas deste pagamento saem (`openPayments.ts`).
+   */
+  function goToPayment(id: string, paid: boolean, expiresAt?: string) {
+    if (paid) {
+      clear();
+      clearPendingPayment();
+      forgetOpenPayment(id);
+    } else {
+      rememberOpenPayment({
+        id,
+        expiresAt: expiresAt ?? new Date(Date.now() + 30 * 60_000).toISOString(),
+        lines: items.map((item) => ({ id: item.id, quantity: item.quantity })),
+      });
+    }
     router.push(`/pagamento/${encodeURIComponent(id)}`);
   }
 

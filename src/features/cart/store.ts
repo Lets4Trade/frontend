@@ -10,6 +10,7 @@ import { cartLineCents, type PricedLine } from "./lineCents";
 export { cartLineCents, cartOrderAddonLines } from "./lineCents";
 import { cartSummary, snapQuantity } from "@/features/game/configurator";
 import { cartLineId } from "./lineId";
+import { withoutPaidLines, type PaidLine } from "./openPayments";
 
 /**
  * Carrinho (Figma 2501:3626).
@@ -141,6 +142,8 @@ type CartState = {
   setAmount: (id: string, amount: number) => void;
   remove: (id: string) => void;
   clear: () => void;
+  /** Pagamento confirmado (2026-12-13): tira só as quantidades pagas. */
+  removePaid: (lines: PaidLine[]) => void;
 };
 
 
@@ -257,6 +260,8 @@ export const useCart = create<CartState>()(
         set((state) => ({ items: state.items.filter((line) => line.id !== id) })),
 
       clear: () => set({ items: [] }),
+
+      removePaid: (lines) => set((state) => ({ items: withoutPaidLines(state.items, lines) })),
     }),
     {
       name: "l4t-cart",

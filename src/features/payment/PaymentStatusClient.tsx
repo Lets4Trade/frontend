@@ -9,6 +9,8 @@ import { trackPurchase } from "@/features/consent/gtag";
 import { useSupportSocket } from "@/features/support/socket";
 import { fetchPaymentStatus, payPayment, sandboxPayPix } from "./api";
 import type { PaymentView } from "./types";
+import { settleOpenPayment } from "@/features/cart/settleOpenPayments";
+import { useCartHydrated } from "@/features/cart/store";
 
 /** Fallback: socket fora do ar → a tela pergunta "já pagou?" nesse ritmo. */
 const POLL_MS = 5000;
@@ -50,6 +52,14 @@ export function PaymentStatusClient({ initial }: { initial: PaymentView }) {
 
   const pending = payment.status === "PENDING";
   const { socket, status: socketStatus } = useSupportSocket(pending);
+  const cartReady = useCartHydrated();
+
+  // Confirmado: as linhas deste pagamento saem do carrinho (2026-12-13 — até
+  // aqui o carrinho fica, para quem volta sem pagar). Espera o carrinho ser
+  // lido do armazenamento, senão a leitura depois traria as linhas de volta.
+  useEffect(() => {
+    if (cartReady) settleOpenPayment(payment);
+  }, [cartReady, payment]);
   const live = socketStatus === "online";
 
   const refresh = useCallback(async () => {

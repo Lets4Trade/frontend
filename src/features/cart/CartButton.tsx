@@ -5,6 +5,7 @@ import type { PublicGift } from "@/features/gifts/cartGifts";
 import type { LoyaltyTierRule } from "@/features/loyalty/data";
 import { CartDrawer } from "./CartDrawer";
 import { itemCount, useCart, useCartHydrated } from "./store";
+import { useSettleOpenPayments } from "./settleOpenPayments";
 
 /**
  * Botão do carrinho no cabeçalho (Figma 1946:1074) — abre a gaveta.
@@ -30,6 +31,8 @@ export function CartButton({
   const items = useCart((state) => state.items);
   const open = useCart((state) => state.open);
   const hydrated = useCartHydrated();
+  // Itens de um pagamento confirmado saem do carrinho (2026-12-13).
+  useSettleOpenPayments(hydrated);
 
   const count = hydrated ? itemCount(items) : 0;
 

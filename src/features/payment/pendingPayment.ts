@@ -55,6 +55,16 @@ export function savePendingPayment(pending: PendingPayment) {
   }
 }
 
+/** Esquece o pagamento guardado só se for ESTE (pago ou expirado, 2026-12-13). */
+export function clearPendingPaymentIf(id: string) {
+  try {
+    const raw = window.sessionStorage.getItem(KEY);
+    if (raw && (JSON.parse(raw) as Partial<PendingPayment>).id === id) window.sessionStorage.removeItem(KEY);
+  } catch {
+    // nada a limpar
+  }
+}
+
 export function clearPendingPayment() {
   try {
     window.sessionStorage.removeItem(KEY);

@@ -44,6 +44,8 @@ export type LoyaltySummary = {
   cashbackBps: number;
   coins: number;
   coinsCents: number;
+  /** Coins presas em cobrança aberta (2026-12-13): voltam quando a compra nova fecha a anterior. */
+  heldCoins: number;
   points: number;
   rank: number;
   totalSpentCents: number;
@@ -137,6 +139,7 @@ function normalize(api: ApiSummary): LoyaltySummary {
     cashbackBps: num(api.cashbackBps, 100),
     coins: num(api.coins),
     coinsCents: num(api.coinsCents),
+    heldCoins: num(api.heldCoins),
     points: num(api.points),
     rank: num(api.rank, 1),
     totalSpentCents: num(api.totalSpentCents),
