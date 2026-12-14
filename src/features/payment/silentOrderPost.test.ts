@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { tokenizeCard } from "./silentOrderPost";
+import { sopErrorDetail, tokenizeCard } from "./silentOrderPost";
 
 /**
  * Os nomes abaixo são os que o `silentorderpost-1.0.min.js` da Braspag lê de
@@ -60,5 +60,31 @@ describe("tokenizeCard", () => {
 
     await expect(promise).rejects.toThrow("Confira os dados do cartão: CVV inválido");
     vi.restoreAllMocks();
+  });
+
+  it("recusa da Braspag leva o código e o motivo para o log (2026-12-13)", async () => {
+    window.bpSop_silentOrderPost = (opts) =>
+      (opts.onError as (r: unknown) => void)({ Code: 400, Response: [{ Code: "2", Message: "Invalid AccessToken" }] });
+
+    const promise = tokenizeCard({
+      accessToken: "abc",
+      environment: "production",
+      card: { holder: "FULANO", number: "4111111111111111", expiry: "12/30", cvv: "123" },
+      tokenize: false,
+    });
+    document.head.querySelector("script")?.dispatchEvent(new Event("load"));
+
+    await expect(promise).rejects.toMatchObject({
+      message: "Não conseguimos validar o cartão. Tente de novo ou pague com PIX.",
+      detail: 'HTTP 400: [{"Code":"2","Message":"Invalid AccessToken"}]',
+    });
+  });
+});
+
+describe("sopErrorDetail", () => {
+  it("HTTP sem corpo, número longo mascarado e entrada estranha", () => {
+    expect(sopErrorDetail({ Code: 0, Text: "" })).toBe('HTTP 0: ""');
+    expect(sopErrorDetail({ Code: 400, Response: { Card: "4111111111111111" } })).toBe('HTTP 400: {"Card":"#"}');
+    expect(sopErrorDetail(undefined)).toBe("onError undefined");
   });
 });

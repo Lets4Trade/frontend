@@ -504,7 +504,12 @@ export function CheckoutClient({
             expiry: card!.expiry,
           };
         } catch (error) {
-          reportCheckoutEvent(pending.id, "sop_tokenize", error instanceof Error ? error.message : String(error));
+          // Com o motivo da Braspag (2026-12-13): só a mensagem não dizia o porquê.
+          reportCheckoutEvent(
+            pending.id,
+            "sop_tokenize",
+            error instanceof SopError && error.detail ? error.detail : error instanceof Error ? error.message : String(error),
+          );
           setIsSubmitting(false);
           setFormError(
             error instanceof SopError ? error.message : "Não conseguimos validar o cartão. Tente de novo ou pague com PIX.",

@@ -27,10 +27,31 @@ const SCRIPT_URL = "https://www.pagador.com.br/post/scripts/silentorderpost-1.0.
 const TIMEOUT_MS = 60_000;
 
 export class SopError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** O que a Braspag respondeu (código HTTP e motivo) — só para o log, nunca dado do cartão. */
+    readonly detail?: string,
+  ) {
     super(message);
     this.name = "SopError";
   }
+}
+
+/**
+ * Resposta de erro do script (2026-12-13): `{ Code: 400, Response: [...] }` ou
+ * `{ Code, Text }`. Até aqui era descartada e o log dizia só "não conseguimos
+ * validar o cartão", sem o porquê. Sequências de dígitos viram "#".
+ */
+export function sopErrorDetail(error: unknown): string {
+  if (!error || typeof error !== "object") return `onError ${String(error)}`.slice(0, 250);
+  const { Code, Response, Text } = error as { Code?: unknown; Response?: unknown; Text?: unknown };
+  let body = "";
+  try {
+    body = JSON.stringify(Response ?? Text ?? error) ?? "";
+  } catch {
+    body = String(Response ?? Text ?? "");
+  }
+  return `HTTP ${String(Code ?? "-")}: ${body}`.replace(/\d{6,}/g, "#").slice(0, 250);
 }
 
 export type SopCard = { holder: string; number: string; expiry: string; cvv: string };
@@ -69,6 +90,12 @@ function setField(className: string, value: string) {
 
 function clearFields() {
   document.querySelectorAll("input[data-sop]").forEach((input) => input.remove());
+}
+
+/** Nomes dos campos que a Braspag recusou (sem os valores), para o log. */
+function invalidFields(results: unknown): string {
+  const list = Array.isArray(results) ? results : [];
+  return list.map((item) => String((item as { Field?: unknown })?.Field ?? "?")).join(", ").slice(0, 200) || "-";
 }
 
 /** Primeiro campo inválido que a Braspag apontou, como texto para a tela. */
@@ -137,9 +164,12 @@ export async function tokenizeCard(params: {
             }
             resolve(result);
           }),
-        onError: () =>
-          finish(() => reject(new SopError("Não conseguimos validar o cartão. Tente de novo ou pague com PIX."))),
-        onInvalid: (results: unknown) => finish(() => reject(new SopError(invalidMessage(results)))),
+        onError: (error: unknown) =>
+          finish(() =>
+            reject(new SopError("Não conseguimos validar o cartão. Tente de novo ou pague com PIX.", sopErrorDetail(error))),
+          ),
+        onInvalid: (results: unknown) =>
+          finish(() => reject(new SopError(invalidMessage(results), `onInvalid ${invalidFields(results)}`))),
       });
     });
   } finally {
