@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatBrl as formatCents, paidOrderHref } from "@/features/payment/types";
 import { trackPurchase } from "@/features/consent/gtag";
+import type { PurchaseUserData } from "@/features/consent/purchaseUserData";
 import { useSupportSocket } from "@/features/support/socket";
 import { fetchPaymentStatus, payPayment, sandboxPayPix } from "./api";
 import type { PaymentView } from "./types";
@@ -45,7 +46,14 @@ const BASE64 = /^[A-Za-z0-9+/=]+$/;
  * ao voltar para a aba (cliente voltando do app do banco). Aba escondida não
  * consulta.
  */
-export function PaymentStatusClient({ initial }: { initial: PaymentView }) {
+export function PaymentStatusClient({
+  initial,
+  userData = null,
+}: {
+  initial: PaymentView;
+  /** Hashes do e-mail/telefone do comprador, para a conversão do Google Ads. */
+  userData?: PurchaseUserData | null;
+}) {
   const [payment, setPayment] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,7 +154,7 @@ export function PaymentStatusClient({ initial }: { initial: PaymentView }) {
 
       <div className="mt-[28px]" aria-live="polite">
         {payment.status === "PAID" ? (
-          <Paid payment={payment} />
+          <Paid payment={payment} userData={userData} />
         ) : payment.status === "EXPIRED" ? (
           <Notice title="O prazo para pagar acabou">
             Os pedidos foram cancelados e as Lets Coins usadas voltaram para o seu
@@ -206,7 +214,7 @@ const REDIRECT_SECONDS = 3;
  * `replace` e não `push`: o "voltar" do navegador não cai de novo num
  * pagamento já resolvido.
  */
-function Paid({ payment }: { payment: PaymentView }) {
+function Paid({ payment, userData }: { payment: PaymentView; userData: PurchaseUserData | null }) {
   const router = useRouter();
   const href = paidOrderHref(payment);
   const [left, setLeft] = useState(REDIRECT_SECONDS);
@@ -214,8 +222,8 @@ function Paid({ payment }: { payment: PaymentView }) {
   // Conversão de compra no Google Ads/GA4 (2026-11-03). Não faz nada sem o
   // Google tag carregado (sem ID ou sem consentimento).
   useEffect(() => {
-    trackPurchase({ id: payment.id, amountCents: payment.amountCents });
-  }, [payment.id, payment.amountCents]);
+    trackPurchase({ id: payment.id, amountCents: payment.amountCents, userData });
+  }, [payment.id, payment.amountCents, userData]);
 
   useEffect(() => {
     if (!href) return;

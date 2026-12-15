@@ -59,7 +59,7 @@ const CATEGORIES: Category[] = [
   {
     key: "marketing",
     title: "Publicidade",
-    text: "Google Ads e outras plataformas de anúncio: medem se um anúncio trouxe você até aqui e mostram ofertas da Lets4Trade em outros sites. Esses parceiros gravam os próprios cookies.",
+    text: "Google Ads e outras plataformas de anúncio: medem se um anúncio trouxe você até aqui e mostram ofertas da Lets4Trade em outros sites. Esses parceiros gravam os próprios cookies. Se você comprar, enviamos ao Google o seu e-mail e telefone codificados, só para ligar a compra ao anúncio.",
   },
   {
     key: "media",

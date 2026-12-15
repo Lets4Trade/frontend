@@ -21,13 +21,14 @@
  * `httpOnly` porque o próprio aviso (no navegador) lê e grava. Não guarda nada
  * pessoal — só as escolhas e a data.
  *
- * `version`: subir quando a LISTA de categorias mudar. Escolha de versão antiga
+ * `version`: subir quando a LISTA de categorias (ou o que uma delas cobre) mudar. Escolha de versão antiga
  * = sem escolha, e o aviso volta (consentimento vale para o que foi mostrado).
  */
 
 export const CONSENT_COOKIE = "l4t_consent";
 // v2 (2026-11-03): entrou `marketing` (Google Ads) — quem escolheu na v1 vê o aviso de novo.
-export const CONSENT_VERSION = 2;
+// v3 (2026-12-15): Publicidade passou a incluir e-mail/telefone codificados na compra.
+export const CONSENT_VERSION = 3;
 /** ~6 meses: a escolha é refeita de tempos em tempos, como a ANPD recomenda. */
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 182;
 

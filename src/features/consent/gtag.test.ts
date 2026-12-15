@@ -107,6 +107,45 @@ describe("Tag Manager", () => {
   });
 });
 
+describe("dados do comprador (conversões otimizadas, 2026-12-15)", () => {
+  const userData = { sha256_email_address: "a".repeat(64), sha256_phone_number: "b".repeat(64) };
+  const purchaseOf = () => objects().find((o) => o.event === "purchase");
+
+  it("com Publicidade aceita, os hashes vão junto da compra", () => {
+    initGoogleTag([], { measurement: true, media: false, marketing: true }, "GTM-W4KMWRR6");
+    trackPurchase({ id: "ec-1", amountCents: 1000, userData });
+    expect(purchaseOf()?.user_data).toEqual(userData);
+  });
+
+  it("só com Medição aceita, a compra vai SEM os dados", () => {
+    initGoogleTag([], { measurement: true, media: false, marketing: false }, "GTM-W4KMWRR6");
+    trackPurchase({ id: "ec-2", amountCents: 1000, userData });
+    expect(purchaseOf()).toBeDefined();
+    expect(purchaseOf()?.user_data).toBeUndefined();
+  });
+
+  it("retirou a Publicidade depois: para de mandar", () => {
+    initGoogleTag([], { measurement: true, media: false, marketing: true }, "GTM-W4KMWRR6");
+    updateGoogleConsent({ measurement: true, media: false, marketing: false });
+    trackPurchase({ id: "ec-3", amountCents: 1000, userData });
+    expect(purchaseOf()?.user_data).toBeUndefined();
+  });
+
+  it("compra que esperou o init mantém os dados", () => {
+    trackPurchase({ id: "ec-4", amountCents: 1000, userData });
+    initGoogleTag([], { measurement: true, media: false, marketing: true }, "GTM-W4KMWRR6");
+    expect(purchaseOf()?.user_data).toEqual(userData);
+  });
+
+  it("sem GTM, `set user_data` sai antes do evento", () => {
+    initGoogleTag(["AW-1234"], { measurement: true, media: false, marketing: true });
+    trackPurchase({ id: "ec-5", amountCents: 1000, userData });
+    const at = calls().findIndex((c) => c[0] === "set" && c[1] === "user_data");
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(calls().findIndex((c) => c[0] === "event"));
+  });
+});
+
 describe("compra antes do Google pronto", () => {
   it("tela do pagamento aberta já aprovada: o purchase espera o init e sai uma vez", () => {
     trackPurchase({ id: "pay-cedo", amountCents: 3990 });

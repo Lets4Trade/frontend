@@ -8,6 +8,8 @@ import {
   PanelReferencesRow,
 } from "@/features/checkout/CheckoutPanel";
 import { OrderLineBlock, TotalsBlock } from "@/features/orders/OrderSummaryPieces";
+import { getAccountProfile } from "@/features/account/profile";
+import { purchaseUserData } from "@/features/consent/purchaseUserData";
 import { PaymentStatusClient } from "@/features/payment/PaymentStatusClient";
 import { getPayment } from "@/features/payment/data";
 import { getReferencesVideoHref } from "@/features/site/content";
@@ -34,7 +36,12 @@ type PageProps = { params: Promise<{ id: string }> };
  */
 export default async function PaymentPage({ params }: PageProps) {
   const { id } = await params;
-  const [result, referencesHref] = await Promise.all([getPayment(id), getReferencesVideoHref()]);
+  // O perfil é só para a conversão do Google Ads: falhou, a tela segue sem ele.
+  const [result, referencesHref, account] = await Promise.all([
+    getPayment(id),
+    getReferencesVideoHref(),
+    getAccountProfile(),
+  ]);
 
   if (!result.ok) {
     if (result.reason === "unauthenticated") {
@@ -45,6 +52,7 @@ export default async function PaymentPage({ params }: PageProps) {
   }
 
   const { payment } = result;
+  const userData = account.ok ? purchaseUserData(account.profile) : null;
   const subtotal = payment.orders.reduce(
     (sum, order) => sum + Math.round(Number(order.totalPrice) * 100),
     0,
@@ -58,7 +66,7 @@ export default async function PaymentPage({ params }: PageProps) {
       <div className="flex flex-col lg:min-h-[1080px] lg:flex-row">
         {/* No celular o QR/estado do pagamento vem primeiro — é a ação. */}
         <div className="flex flex-1 justify-center px-[16px] pt-[28px] pb-[40px] lg:px-[50px] lg:pt-[97px] lg:pb-[60px]">
-          <PaymentStatusClient initial={payment} />
+          <PaymentStatusClient initial={payment} userData={userData} />
         </div>
 
         <CheckoutSidePanel>

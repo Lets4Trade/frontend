@@ -1,4 +1,5 @@
 import type { ConsentChoices } from "./consent";
+import type { PurchaseUserData } from "./purchaseUserData";
 
 /**
  * Google tag (gtag.js) — Google Ads + Google Analytics 4 (2026-11-03) — e
@@ -32,8 +33,9 @@ import type { ConsentChoices } from "./consent";
  * Mapa: Medição → `analytics_storage`; Publicidade → `ad_storage`,
  * `ad_user_data`, `ad_personalization`.
  *
- * Nada pessoal vai para o Google: sem e-mail/telefone ("conversões otimizadas"
- * desligadas), só valor, moeda e o id do pagamento.
+ * Dado pessoal: só na compra, e só com Publicidade aceita — o SHA-256 do e-mail
+ * e do telefone ("conversões otimizadas", 2026-12-15, pedido do usuário; ver
+ * `purchaseUserData.ts`). O resto é valor, moeda e o id do pagamento.
  */
 
 const ID_PATTERN = /^(AW|G|GT|DC)-[A-Z0-9]{4,20}$/;
@@ -101,6 +103,8 @@ type Gtag = (...args: unknown[]) => void;
 type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: Gtag };
 
 let gtmStarted = false;
+/** Publicidade aceita AGORA — decide se os dados do comprador acompanham a compra. */
+let marketingGranted = false;
 
 /**
  * Cria a fila do gtag (antes do script chegar, os comandos esperam nela) com o
@@ -111,6 +115,7 @@ export function initGoogleTag(ids: string[], choices: ConsentChoices, gtmId: str
   const w = window as GtagWindow;
   if (w.gtag) return;
   w.dataLayer = w.dataLayer ?? [];
+  marketingGranted = choices.marketing;
   // `arguments`, não `...args`: o gtag.js só reconhece o objeto `arguments`.
   w.gtag = function gtag() {
     // eslint-disable-next-line prefer-rest-params
@@ -133,6 +138,7 @@ export function initGoogleTag(ids: string[], choices: ConsentChoices, gtmId: str
 export function updateGoogleConsent(choices: ConsentChoices): void {
   const w = window as GtagWindow;
   if (!w.gtag) return;
+  marketingGranted = choices.marketing;
   w.gtag("consent", "update", consentModeOf(choices));
   w.gtag("set", "ads_data_redaction", !choices.marketing);
 }
@@ -145,7 +151,8 @@ const sent = new Set<string>();
  * hidratação): sem a fila, o `purchase` se perdia. Sem consentimento a fila
  * nunca é enviada — fica só na memória da aba.
  */
-const waiting: { id: string; amountCents: number }[] = [];
+type Purchase = { id: string; amountCents: number; userData?: PurchaseUserData | null };
+const waiting: Purchase[] = [];
 
 /**
  * Compra aprovada → evento `purchase` (GA4) + conversão de compra (Ads). Com
@@ -154,15 +161,16 @@ const waiting: { id: string; amountCents: number }[] = [];
  * Sem gtag carregado (sem ID ou sem consentimento) não faz nada. O
  * `transaction_id` faz o Google descartar repetição (recarregar a tela).
  */
-export function trackPurchase({ id, amountCents }: { id: string; amountCents: number }): void {
+export function trackPurchase({ id, amountCents, userData }: Purchase): void {
   const w = window as GtagWindow;
   if (sent.has(id)) return;
   if (!w.gtag) {
-    if (!waiting.some((p) => p.id === id)) waiting.push({ id, amountCents });
+    if (!waiting.some((p) => p.id === id)) waiting.push({ id, amountCents, userData });
     return;
   }
   sent.add(id);
   const value = Math.round(amountCents) / 100;
+  const user = marketingGranted && userData ? userData : undefined;
   // Com GTM, a compra é DO CONTÊINER (2026-12-08): vai só o evento da camada de
   // dados. O `gtag('event','purchase')` aparecia no Tag Assistant como um segundo
   // "purchase" que não aciona tag nenhuma (só manda hit à Tag do Google) e
@@ -170,9 +178,16 @@ export function trackPurchase({ id, amountCents }: { id: string; amountCents: nu
   if (gtmStarted) {
     // `ecommerce: null` antes: o GTM mescla objetos, e um e-commerce anterior vazaria neste.
     w.dataLayer!.push({ ecommerce: null });
-    w.dataLayer!.push({ event: "purchase", ecommerce: { transaction_id: id, value, currency: "BRL" } });
+    // `user_data` vai sempre, mesmo vazio: o GTM guarda o último valor, e o de
+    // outra conta nesta aba vazaria nesta compra.
+    w.dataLayer!.push({
+      event: "purchase",
+      ecommerce: { transaction_id: id, value, currency: "BRL" },
+      user_data: user,
+    });
     return;
   }
+  if (user) w.gtag("set", "user_data", user);
   w.gtag("event", "purchase", { transaction_id: id, value, currency: "BRL" });
   const conversion = purchaseConversion();
   if (conversion) {
@@ -205,5 +220,6 @@ export function trackWhatsappClick(): void {
 /** Só para testes: o GTM "iniciado" vive no módulo. */
 export function resetGoogleTagForTests(): void {
   gtmStarted = false;
+  marketingGranted = false;
   waiting.length = 0;
 }
