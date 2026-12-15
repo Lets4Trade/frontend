@@ -150,6 +150,7 @@ function notifyBrowser(summary: ConversationSummary) {
     const notification = new Notification("Nova mensagem da equipe", {
       body: summary.lastPreview || summary.subject,
       tag: `chat-${summary.id}`,
+      icon: "/favicon/192.png",
     });
     notification.onclick = () => {
       window.focus();

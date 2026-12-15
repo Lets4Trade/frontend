@@ -13,7 +13,8 @@
  */
 
 const FALLBACK_TITLE = "Nova mensagem da equipe";
-const ICON = "/icons/app-192.png";
+// O ícone do painel (2026-12-15) — trocar lá troca aqui (`features/site/siteIcon.ts`).
+const ICON = "/favicon/192.png";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));

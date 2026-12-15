@@ -238,6 +238,7 @@ function NotifyToggle() {
       new Notification("Notificações ligadas", {
         body: "A cada venda confirmada e mensagem nova de cliente aparece um aviso como este, mesmo com o painel em outra aba.",
         tag: "teste-notificacao-venda",
+        icon: "/favicon/192.png",
       });
     } catch {
       // Navegador que só notifica por service worker (iOS): o card do painel continua.
@@ -284,6 +285,7 @@ function notifyBrowser(sale: SaleAlert) {
     const notification = new Notification(`Nova venda — ${brl(sale.amountCents)}`, {
       body: `${sale.customer} · ${sale.items[0]?.name ?? sale.reference}`,
       tag: sale.paymentId,
+      icon: "/favicon/192.png",
     });
     notification.onclick = () => {
       window.focus();

@@ -268,6 +268,10 @@ const nextConfig: NextConfig = {
       // aqui quebraria no primeiro renome feito no painel.
     ];
   },
+  async rewrites() {
+    // Navegador e robô pedem `/favicon.ico` sem olhar o HTML; antes dava 404.
+    return [{ source: "/favicon.ico", destination: "/favicon/96.png" }];
+  },
   async headers() {
     return [
       {

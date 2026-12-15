@@ -237,6 +237,7 @@ function notifyBrowser(card: ChatCard) {
     const notification = new Notification(`Nova mensagem — ${card.customer}`, {
       body: card.preview || card.subject,
       tag: `chat-${card.conversationId}`,
+      icon: "/favicon/192.png",
     });
     notification.onclick = () => {
       window.focus();

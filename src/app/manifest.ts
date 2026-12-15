@@ -6,9 +6,8 @@ import type { MetadataRoute } from "next";
  * para isso o site precisa deste arquivo (`display: standalone`). No Android
  * ele também habilita "Instalar app".
  *
- * Cores = fundo preto do site (`viewport.themeColor` no layout). Ícones gerados
- * de `public/icons/icon_logo.png` (o "4" laranja), quadrados e com margem para
- * o recorte redondo do Android (`maskable`).
+ * Cores = fundo preto do site (`viewport.themeColor` no layout). Ícones: os do
+ * painel, em PNG (`features/site/siteIcon.ts`).
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -22,9 +21,9 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#000000",
     lang: "pt-BR",
     icons: [
-      { src: "/icons/app-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/app-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/app-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/favicon/192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/favicon/512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/favicon/maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

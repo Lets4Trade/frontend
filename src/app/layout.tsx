@@ -130,16 +130,12 @@ const BASE_METADATA: Metadata = {
   },
 };
 
-/** O ícone de fábrica, enquanto o painel não tiver um. */
-const DEFAULT_ICON = "/images/logo.png";
-
 /**
  * O ícone da aba (favicon) sai do painel (2026-09-24, rebranding): Edição de
  * Configurações da loja → Marca → "Ícone da aba do navegador". Vazio, fica o de fábrica.
  *
- * Mesma leitura cacheada do cabeçalho (1h, derrubada pelo painel ao salvar), então
- * não é uma ida a mais ao backend. O arquivo enviado passa pelo backend, que o
- * re-codifica (WebP) — navegadores atuais aceitam WebP como ícone.
+ * Desde 2026-12-15 sai por `/favicon/*.png`, e não mais pelo WebP do backend:
+ * o Google não aceita WebP como favicon (ver `features/site/siteIcon.ts`).
  *
  * ⚠️ Navegadores guardam favicon em cache por conta própria, e por bastante
  * tempo: quem já visitou pode demorar a ver o ícone novo.
@@ -155,18 +151,16 @@ export const viewport: Viewport = {
   themeColor: "#000000",
 };
 
-export async function generateMetadata(): Promise<Metadata> {
-  const icon = (await getLayoutContent()).text("icone").imageUrl;
-  const url = icon ?? DEFAULT_ICON;
-  const type = icon ? undefined : "image/png";
-
+export function generateMetadata(): Metadata {
   return {
     ...BASE_METADATA,
     icons: {
-      icon: [{ url, ...(type ? { type } : {}) }],
-      // Tela de Início do iPhone (2026-12-01, push do chat): ícone QUADRADO
-      // 180×180 próprio — o do painel é o da aba e pode não ser quadrado.
-      apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+      icon: [
+        { url: "/favicon/96.png", sizes: "96x96", type: "image/png" },
+        { url: "/favicon/192.png", sizes: "192x192", type: "image/png" },
+      ],
+      // Tela de Início do iPhone (2026-12-01, push do chat): quadrado, com fundo.
+      apple: [{ url: "/favicon/apple.png", sizes: "180x180" }],
     },
     appleWebApp: { capable: true, title: "Lets4Trade", statusBarStyle: "black" },
   };
