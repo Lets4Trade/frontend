@@ -31,10 +31,28 @@ export class SopError extends Error {
     message: string,
     /** O que a Braspag respondeu (código HTTP e motivo) — só para o log, nunca dado do cartão. */
     readonly detail?: string,
+    /** Falha de rede ou da Braspag (não do cartão): vale tentar de novo. */
+    readonly transient = false,
   ) {
     super(message);
     this.name = "SopError";
   }
+}
+
+/**
+ * Nada foi cobrado: a venda só existe depois do token (`/pay`), e aqui ele nem
+ * chegou a ser criado.
+ */
+const UNREACHABLE_MESSAGE =
+  "Não conseguimos falar com o sistema seguro do cartão. Nada foi cobrado. Tente por outra rede (Wi-Fi ou 4G), desligue o bloqueador de anúncios ou pague com PIX.";
+
+/**
+ * 0 = o navegador não leu resposta nenhuma: rede, bloqueador OU erro 500 da
+ * Braspag, que vem sem cabeçalho CORS (conferido em 2026-12-15).
+ */
+function isTransient(error: unknown): boolean {
+  const code = Number((error as { Code?: unknown } | null | undefined)?.Code ?? NaN);
+  return code === 0 || code >= 500;
 }
 
 /**
@@ -68,7 +86,9 @@ function loadScript(): Promise<void> {
     script.onload = () => resolve();
     script.onerror = () => {
       loading = null;
-      reject(new SopError("Não conseguimos carregar o pagamento seguro do cartão. Confira sua conexão."));
+      // Sem remover, cada nova tentativa deixaria mais um <script> morto na página.
+      script.remove();
+      reject(new SopError(UNREACHABLE_MESSAGE, "script não carregou", true));
     };
     document.head.appendChild(script);
   });
@@ -166,7 +186,11 @@ export async function tokenizeCard(params: {
           }),
         onError: (error: unknown) =>
           finish(() =>
-            reject(new SopError("Não conseguimos validar o cartão. Tente de novo ou pague com PIX.", sopErrorDetail(error))),
+            reject(
+              isTransient(error)
+                ? new SopError(UNREACHABLE_MESSAGE, sopErrorDetail(error), true)
+                : new SopError("Não conseguimos validar o cartão. Tente de novo ou pague com PIX.", sopErrorDetail(error)),
+            ),
           ),
         onInvalid: (results: unknown) =>
           finish(() => reject(new SopError(invalidMessage(results), `onInvalid ${invalidFields(results)}`))),
@@ -174,5 +198,65 @@ export async function tokenizeCard(params: {
     });
   } finally {
     clearFields();
+  }
+}
+
+type SopAccess = { accessToken: string; environment: "sandbox" | "production" };
+
+/** Esperas entre as tentativas: 3 no total, dentro do limite de 10 tokens/min do backend. */
+const RETRY_DELAYS_MS = [1_500, 3_000];
+const PROBE_TIMEOUT_MS = 5_000;
+
+/**
+ * O navegador alcança a Braspag? Separa no log "rede/bloqueador do cliente" de
+ * "Braspag no ar, mas com erro" — os dois chegam como HTTP 0. `no-cors`: só
+ * interessa se houve resposta, não o conteúdo.
+ */
+async function braspagReachable(): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+  try {
+    await fetch(SCRIPT_URL, { mode: "no-cors", cache: "no-store", signal: controller.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * `tokenizeCard` com nova tentativa em falha de rede ou da Braspag (2026-12-15).
+ * Até aqui UMA falha passageira parava a compra, e o cliente refazia até a
+ * verificação do banco. Repetir é seguro: aqui só se cria o token, nada é
+ * cobrado. Recusa de dado (400, campo inválido) não repete.
+ *
+ * Cada tentativa pede outro AccessToken (é um por cartão). `renew` devolvendo
+ * `null` encerra: nunca se cai no envio do número ao nosso servidor.
+ */
+export async function tokenizeCardWithRetry(params: {
+  access: SopAccess;
+  renew: () => Promise<SopAccess | null>;
+  card: SopCard;
+  tokenize: boolean;
+}): Promise<SopResult> {
+  let access = params.access;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await tokenizeCard({ ...access, card: params.card, tokenize: params.tokenize });
+    } catch (error) {
+      if (!(error instanceof SopError) || !error.transient) throw error;
+      const delay = RETRY_DELAYS_MS[attempt - 1];
+      let next: SopAccess | null = null;
+      if (delay !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        next = await params.renew();
+      }
+      if (!next) {
+        const reach = (await braspagReachable()) ? "Braspag alcançável" : "Braspag inalcançável";
+        throw new SopError(error.message, `tentativa ${attempt}, ${reach}, ${error.detail ?? "-"}`, true);
+      }
+      access = next;
+    }
   }
 }

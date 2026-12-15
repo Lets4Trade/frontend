@@ -36,7 +36,7 @@ import {
   type ThreeDsPayload,
   type ThreeDsSkipReason,
 } from "@/features/payment/api";
-import { SopError, tokenizeCard } from "@/features/payment/silentOrderPost";
+import { SopError, tokenizeCardWithRetry } from "@/features/payment/silentOrderPost";
 import { authenticateCredit, CHALLENGE_CLOSED_DETAIL, ThreeDsError, type ThreeDsErrorCode } from "@/features/payment/threeDs";
 import {
   cartSignature,
@@ -487,9 +487,12 @@ export function CheckoutClient({
       }
       if (access.status === "ok") {
         try {
-          const tokens = await tokenizeCard({
-            accessToken: access.accessToken,
-            environment: access.environment,
+          const tokens = await tokenizeCardWithRetry({
+            access,
+            renew: async () => {
+              const again = await fetchSopToken(pending.id);
+              return again.status === "ok" ? again : null;
+            },
             card: card!,
             // "Salvar cartão": a Braspag devolve o token PERMANENTE.
             tokenize: saveCard,
@@ -505,11 +508,12 @@ export function CheckoutClient({
           };
         } catch (error) {
           // Com o motivo da Braspag (2026-12-13): só a mensagem não dizia o porquê.
-          reportCheckoutEvent(
-            pending.id,
-            "sop_tokenize",
-            error instanceof SopError && error.detail ? error.detail : error instanceof Error ? error.message : String(error),
-          );
+          // Com o resultado do 3DS (2026-12-15): falha do script dele segue até
+          // aqui, e o log só mostrava o SOP — parecia que o banco tinha aprovado.
+          const bank = threeDs ? `3DS ok eci ${threeDs.eci}` : `3DS ${threeDsSkip ?? "-"}${threeDsDetail ? ` ${threeDsDetail.slice(0, 80)}` : ""}`;
+          const reason =
+            error instanceof SopError && error.detail ? error.detail : error instanceof Error ? error.message : String(error);
+          reportCheckoutEvent(pending.id, "sop_tokenize", `${bank}; ${reason}`);
           setIsSubmitting(false);
           setFormError(
             error instanceof SopError ? error.message : "Não conseguimos validar o cartão. Tente de novo ou pague com PIX.",
