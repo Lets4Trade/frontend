@@ -43,7 +43,7 @@ export function GameIdentity({ page, server = "" }: { page: GamePage; server?: s
         {page.tabs.length > 0 ? (
           <nav className="grid basis-full grid-cols-2 gap-[8px] md:grid-cols-3 lg:grid-cols-5 desk:mt-[25px] desk:flex desk:flex-wrap desk:gap-[15px]">
             {page.tabs.map((tab) => (
-              <TabLink key={tab.id} tab={tab} server={server} active={tab.id === page.activeTabId} />
+              <TabLink key={tab.id} tab={tab} server={server} servers={page.servers.items} active={tab.id === page.activeTabId} />
             ))}
           </nav>
         ) : null}
@@ -186,10 +186,20 @@ export function LogoHalo({
  * No celular a aba vira linha (ícone à esquerda, rótulo à direita) e ocupa meia
  * largura da grade; rótulo longo quebra em até duas linhas em vez de vazar.
  */
-function TabLink({ tab, server, active }: { tab: GameTab; server: string; active: boolean }) {
+function TabLink({
+  tab,
+  server,
+  servers,
+  active,
+}: {
+  tab: GameTab;
+  server: string;
+  servers: GamePage["servers"]["items"];
+  active: boolean;
+}) {
   return (
     <Link
-      href={tabHrefWithServer(tab, server)}
+      href={tabHrefWithServer(tab, server, servers)}
       aria-current={active ? "page" : undefined}
       className={`relative flex h-[56px] min-w-0 items-center gap-[10px] rounded-[8px] border-2 border-white/10 px-[10px] backdrop-blur-[100px] transition-opacity hover:opacity-90 desk:h-[99px] desk:min-w-[130px] desk:shrink-0 desk:flex-col desk:justify-start desk:gap-0 desk:px-[10px] desk:pt-[11px] ${
         active

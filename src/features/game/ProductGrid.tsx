@@ -1,5 +1,5 @@
 import { Pagination } from "@/components/ui/Pagination";
-import { buildHref, type CatalogQuery } from "./catalog";
+import { FILTER_REL, buildHref, type CatalogQuery } from "./catalog";
 import { getContacts } from "@/features/site/contacts";
 import { getCatalog } from "./content";
 import { ProductCard } from "./ProductCard";
@@ -79,6 +79,7 @@ export async function ProductGrid({
         current={result.page}
         pageCount={result.pageCount}
         href={(next) => buildHref(page.slug, query, { page: next })}
+        rel={FILTER_REL}
         label="do catálogo"
         className="mt-[50px]"
       />

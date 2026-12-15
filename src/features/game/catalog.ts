@@ -232,6 +232,13 @@ export type CatalogResult = {
 };
 
 /**
+ * `rel` dos links de FILTRO da loja (servidor, categoria, ordem, página): todos
+ * têm a aba como canonical, e o robô gastava a visita nas combinações em vez de
+ * nas abas e no blog (2026-12-15). Aba NÃO leva: ela é página própria.
+ */
+export const FILTER_REL = "nofollow";
+
+/**
  * Monta o href de um controle de filtro a partir do estado atual. Mexer num
  * filtro sempre volta para a página 1 — continuar na 4 depois de trocar de
  * servidor mostraria uma lista vazia.

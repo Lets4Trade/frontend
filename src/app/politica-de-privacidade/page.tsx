@@ -8,6 +8,7 @@ import { LegalDocument } from "@/features/site/LegalDocument";
 export const metadata: Metadata = {
   title: "Política de Privacidade",
   description: "Política de Privacidade da Lets 4 Trade: quais dados coletamos, como usamos e protegemos, e os seus direitos na LGPD.",
+  alternates: { canonical: "/politica-de-privacidade" },
 };
 
 export default function Page() {

@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: "Venda seus itens e moedas de jogos",
   description:
     "Venda suas gamecoins, contas e itens para a Lets4Trade. Envie seus dados e entramos em contato.",
+  alternates: { canonical: "/venda" },
 };
 
 /**

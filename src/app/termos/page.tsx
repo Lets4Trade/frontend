@@ -8,6 +8,7 @@ import { LegalDocument } from "@/features/site/LegalDocument";
 export const metadata: Metadata = {
   title: "Termos de Uso",
   description: "Termos de Uso da Lets 4 Trade: compras, entregas, cancelamentos, reembolsos e responsabilidades.",
+  alternates: { canonical: "/termos" },
 };
 
 export default function Page() {

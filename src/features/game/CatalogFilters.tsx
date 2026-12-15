@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   SORT_OPTIONS,
   activeCategory,
+  FILTER_REL,
   buildHref,
   serverHref,
   categoryChoice,
@@ -70,6 +71,7 @@ export function ServerPicker({
             <Link
               key={server.slug}
               href={serverHref(page.slug, query, server)}
+              rel={FILTER_REL}
               // Trocar filtro NÃO sobe a página (2026-11-17, pedido do
               // usuário): é a mesma tela, só a lista muda. Vale para servidor,
               // categoria/subcategoria e ordenação.
@@ -250,6 +252,7 @@ function CategoryOption({
   return (
     <Link
       href={href}
+      rel={FILTER_REL}
       scroll={false}
       role="radio"
       aria-checked={checked}
@@ -329,6 +332,7 @@ export function CatalogToolbar({
                 // como voltar à ordem natural do catálogo.
                 sort: active ? null : option.key,
               })}
+              rel={FILTER_REL}
               scroll={false}
               role="radio"
               aria-checked={active}

@@ -25,6 +25,8 @@ type PaginationProps = {
   /** Descreve O QUE está sendo paginado, para leitor de tela. */
   label: string;
   className?: string;
+  /** `nofollow` quando as páginas não são para o buscador (grade da loja). */
+  rel?: string;
 };
 
 /**
@@ -38,7 +40,7 @@ type PaginationProps = {
  */
 const WINDOW = 5;
 
-export function Pagination({ current, pageCount, href, label, className }: PaginationProps) {
+export function Pagination({ current, pageCount, href, label, className, rel }: PaginationProps) {
   // Uma página só não é uma escolha — não desenha controle nenhum.
   if (pageCount <= 1) return null;
 
@@ -60,6 +62,7 @@ export function Pagination({ current, pageCount, href, label, className }: Pagin
           <Link
             key={number}
             href={href(number)}
+            rel={rel}
             aria-current={active ? "page" : undefined}
             aria-label={`Página ${number}`}
             className={cn(

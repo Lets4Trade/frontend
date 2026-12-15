@@ -1,5 +1,5 @@
 import { Pagination } from "@/components/ui/Pagination";
-import { buildHref, type CatalogQuery } from "./catalog";
+import { FILTER_REL, buildHref, type CatalogQuery } from "./catalog";
 import { getCatalog } from "./content";
 import { PackageCard } from "./PackageCard";
 import { PackageDetail } from "./PackageDetail";
@@ -61,6 +61,7 @@ export async function PackagesSection({
             current={result.page}
             pageCount={result.pageCount}
             href={(next) => buildHref(page.slug, query, { page: next })}
+            rel={FILTER_REL}
             label="dos pacotes"
             className="mt-[50px]"
           />

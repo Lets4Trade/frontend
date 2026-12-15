@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buildHref, scopedCategories, serverHref, type CatalogQuery } from "./catalog";
+import { FILTER_REL, buildHref, scopedCategories, serverHref, type CatalogQuery } from "./catalog";
 import { getServiceProducts } from "./content";
 import { ALL_LABEL, pillClassName } from "./pill";
 import { ServiceConfigurator } from "./ServiceConfigurator";
@@ -76,6 +76,7 @@ export async function ServiceSection({
                 <Link
                   key={item.slug}
                   href={serverHref(page.slug, query, item)}
+                  rel={FILTER_REL}
                   scroll={false}
                   role="radio"
                   aria-checked={active}
@@ -99,6 +100,7 @@ export async function ServiceSection({
           <div role="radiogroup" aria-labelledby={categoriesTitleId} className="mt-[15px] flex flex-wrap gap-[25px]">
             <Link
               href={buildHref(page.slug, query, { categories: [] })}
+              rel={FILTER_REL}
               scroll={false}
               role="radio"
               aria-checked={!selectedCategory}
@@ -112,6 +114,7 @@ export async function ServiceSection({
                 <Link
                   key={category.id}
                   href={buildHref(page.slug, query, { categories: [category.id] })}
+                  rel={FILTER_REL}
                   scroll={false}
                   role="radio"
                   aria-checked={active}

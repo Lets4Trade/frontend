@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buildHref, type CatalogQuery } from "./catalog";
+import { FILTER_REL, buildHref, type CatalogQuery } from "./catalog";
 import { getPackageVariants } from "./content";
 import { pickPackageVariant } from "./packages";
 import { pillClassName } from "./pill";
@@ -70,6 +70,7 @@ export async function PackageDetail({
               <Link
                 key={server.slug}
                 href={buildHref(page.slug, query, { server: server.slug, categories: [], pkg: product.id })}
+                rel={FILTER_REL}
                 scroll={false}
                 role="radio"
                 aria-checked={active}

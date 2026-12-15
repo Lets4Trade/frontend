@@ -188,4 +188,18 @@ describe("tabHrefWithServer (servidor se mantém ao trocar de aba)", async () =>
     expect(tabHrefWithServer({ href: "/fidelidade", layout: "LINK" }, "hardcore")).toBe("/fidelidade");
     expect(tabHrefWithServer({ href: "/poe2", layout: "CATALOG" }, "")).toBe("/poe2");
   });
+
+  it("servidor padrão da aba não entra: o link é o endereço canônico (2026-12-15)", () => {
+    const servers = [{ slug: "standard" }, { slug: "hardcore" }];
+    expect(tabHrefWithServer({ href: "/poe2", layout: "CATALOG" }, "standard", servers)).toBe("/poe2");
+    expect(tabHrefWithServer({ href: "/poe2?aba=itens", layout: "CATALOG" }, "standard", servers)).toBe("/poe2?aba=itens");
+    expect(tabHrefWithServer({ href: "/poe2?aba=itens", layout: "CATALOG" }, "hardcore", servers)).toBe(
+      "/poe2?aba=itens&servidor=hardcore",
+    );
+    // Aba só do hardcore: o padrão dela é ele, não o primeiro do jogo.
+    const restricted = { href: "/poe2?aba=gold", layout: "QUANTITY" as const, serverSlugs: ["hardcore"] };
+    expect(tabHrefWithServer(restricted, "hardcore", servers)).toBe("/poe2?aba=gold");
+    // A padrão (sem `?aba=`) abre no primeiro do jogo, então aqui o servidor fica.
+    expect(tabHrefWithServer({ ...restricted, href: "/poe2" }, "hardcore", servers)).toBe("/poe2?servidor=hardcore");
+  });
 });

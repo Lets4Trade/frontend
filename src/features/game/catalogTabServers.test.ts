@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildHref, parseCatalogQuery, scopePageToQuery, serverHref, tabForServer, tabShowsOnServer } from "./catalog";
-import { tabsFromApi } from "./storefrontTabs";
+import { tabHrefWithServer, tabsFromApi } from "./storefrontTabs";
 import type { GamePage } from "./types";
 
 /** Abas por servidor (2026-11-17): MOEDAS em todos, BOOSTING só em "temp". */
@@ -36,6 +36,16 @@ describe("abas por servidor (2026-11-17)", () => {
 
   it("link de aba restrita sem servidor abre nela, no primeiro servidor dela", () => {
     expect(parseCatalogQuery({ aba: "boosting" }, page)).toMatchObject({ server: "temp", tab: "boosting" });
+  });
+
+  it("link da aba abre a mesma aba no mesmo servidor, com ou sem ?servidor= (2026-12-15)", () => {
+    for (const server of page.servers.items) {
+      for (const tab of page.tabs.filter((item) => tabShowsOnServer(item, server.slug))) {
+        const href = tabHrefWithServer(tab, server.slug, page.servers.items);
+        const params = Object.fromEntries(new URL(href, "https://x.test").searchParams);
+        expect(parseCatalogQuery(params, page)).toMatchObject({ tab: tab.id, server: server.slug });
+      }
+    }
   });
 
   it("tabForServer: mantém a aba se ela aparece; senão a primeira do servidor", () => {

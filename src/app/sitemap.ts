@@ -81,7 +81,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...games,
     { url: absoluteUrl("/blog"), changeFrequency: "daily", priority: 0.7 },
     ...blog,
-    { url: absoluteUrl("/fidelidade"), changeFrequency: "monthly", priority: 0.5 },
+    // `/fidelidade` fica fora: exige login e é `noindex` (2026-12-15).
     { url: absoluteUrl("/venda"), changeFrequency: "monthly", priority: 0.5 },
     { url: absoluteUrl("/termos"), changeFrequency: "yearly", priority: 0.2 },
     { url: absoluteUrl("/politica-de-privacidade"), changeFrequency: "yearly", priority: 0.2 },

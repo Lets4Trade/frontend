@@ -1,6 +1,7 @@
 import { backendAsset } from "@/lib/publicApi";
 import { effectivePricing, pricingSchema } from "@/features/pricing/quote";
 import { toCategoryTree } from "./categoryTree";
+import { tabShowsOnServer } from "./catalog";
 export { scopeCategories } from "./catalog";
 import { templateIcon } from "./tabs";
 import { parseSection } from "./sectionContent";
@@ -220,9 +221,22 @@ export function withEffectivePricing(products: readonly GameProduct[], layout: G
  * "o servidor tem que se manter enquanto troco de abas"). O `href` da aba é
  * montado uma vez, sem servidor; aqui ele ganha o `?servidor=` atual. Aba de
  * LINK leva para outra página e fica como está.
+ *
+ * O servidor que a aba JÁ abriria sozinha não entra (2026-12-15): o servidor
+ * vem sempre preenchido, então toda aba saía com `?servidor=` e o endereço
+ * canônico dela (`/diablo-4?aba=itens`) não recebia link nenhum do site — o
+ * Google só achava as variantes (431 "página alternativa" no Search Console).
+ * A regra do padrão é a de `parseCatalogQuery`: com `?aba=`, o primeiro
+ * servidor que mostra a aba; sem, o primeiro do jogo.
  */
-export function tabHrefWithServer(tab: Pick<GameTab, "href" | "layout">, server: string): string {
+export function tabHrefWithServer(
+  tab: Pick<GameTab, "href" | "layout" | "serverSlugs">,
+  server: string,
+  servers: readonly { slug: string }[] = [],
+): string {
   if (!server || tab.layout === "LINK") return tab.href;
+  const byDefault = tab.href.includes("?") ? servers.find((item) => tabShowsOnServer(tab, item.slug)) : servers[0];
+  if (byDefault?.slug === server) return tab.href;
   const separator = tab.href.includes("?") ? "&" : "?";
   return `${tab.href}${separator}servidor=${encodeURIComponent(server)}`;
 }
