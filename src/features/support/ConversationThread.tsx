@@ -6,6 +6,7 @@ import { chatImageUrl } from "./api";
 import { AttachImageButton, MessageImage, PendingImage, useChatImageDraft } from "./ChatImage";
 import { StaffAvatar } from "./StaffAvatar";
 import { startsStaffRun, type ChatMessage, type ConversationSummary } from "./types";
+import { keepComposerFocus, restoreDraft, useComposerFocus } from "./useComposerFocus";
 import { useConversation } from "./useConversation";
 
 /**
@@ -39,6 +40,7 @@ export function ConversationThread({
   const [closing, setClosing] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const focusComposer = useComposerFocus(inputRef, image.file ?? closing);
 
   useEffect(() => {
     const list = listRef.current;
@@ -53,15 +55,23 @@ export function ConversationThread({
     event.preventDefault();
     const text = draft.trim();
     if ((!text && !image.file) || sending) return;
+    const file = image.file;
     setSending(true);
-    const ok = image.file ? await sendImage(image.file, text) : await send(text);
+    focusComposer();
+    // Texto sai da caixa na hora, para já escrever a próxima; falhou, volta.
+    // Com imagem, a prévia e a legenda ficam até o envio terminar.
+    if (!file) setDraft("");
+    const ok = file ? await sendImage(file, text) : await send(text);
     setSending(false);
-    if (ok) {
+    if (!ok) {
+      if (!file) setDraft((current) => restoreDraft(text, current));
+      return;
+    }
+    if (file) {
       setDraft("");
       image.clear();
-      onActivity?.();
-      inputRef.current?.focus();
     }
+    onActivity?.();
   }
 
   // Encerrar não pede confirmação: é desfeito escrevendo de novo.
@@ -145,15 +155,17 @@ export function ConversationThread({
             type="text"
             value={draft}
             onChange={(event) => setDraft(event.currentTarget.value)}
-            onPaste={image.onPaste}
+            onPaste={sending ? undefined : image.onPaste}
             maxLength={2000}
-            disabled={sending}
+            // `readOnly`, nunca `disabled`: desativar tira o cursor da caixa.
+            readOnly={sending && image.file !== null}
             aria-label="Escrever mensagem"
             placeholder={image.file ? "Legenda (opcional)" : "Escrever mensagem"}
-            className="h-[42px] min-w-0 flex-1 rounded-full border border-brand-border bg-[image:var(--brand-surface-fill)] px-[18px] font-poppins text-[14px] text-white outline-none placeholder:text-white/50 focus-visible:border-brand-orange disabled:opacity-60"
+            className="h-[42px] min-w-0 flex-1 rounded-full border border-brand-border bg-[image:var(--brand-surface-fill)] px-[18px] font-poppins text-[14px] text-white outline-none placeholder:text-white/50 focus-visible:border-brand-orange read-only:opacity-60"
           />
           <button
             type="submit"
+            onMouseDown={keepComposerFocus}
             aria-label="Enviar mensagem"
             disabled={sending || (draft.trim() === "" && !image.file)}
             className="size-[42px] shrink-0 rounded-full transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"

@@ -13,6 +13,7 @@ import { StaffAvatar } from "@/features/support/StaffAvatar";
 import { listTime } from "@/features/support/types";
 import { cn } from "@/lib/cn";
 import { AttachImageButton, MessageImage, PendingImage, useChatImageDraft } from "@/features/support/ChatImage";
+import { keepComposerFocus, restoreDraft, useComposerFocus } from "@/features/support/useComposerFocus";
 import { fetchQuickReplyImage, replyAsStaff, sendStaffImage, staffChatImageUrl, updateConversation } from "./api";
 import { ChatOrderSummary, type ChatOrderControls } from "./ChatOrderSummary";
 import { refreshChatUnread } from "./chatUnread";
@@ -303,6 +304,9 @@ function ConversationPane({
         image.setError(problem instanceof Error ? problem.message : "Não deu para carregar a imagem."),
       );
   });
+  // `busy` no gatilho: "Assumir", "Encerrar" e o atendente desativam o próprio
+  // botão, e o cursor volta para a caixa quando a ação termina.
+  const focusComposer = useComposerFocus(quick.inputProps.ref, image.file ?? busy);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -314,15 +318,23 @@ function ConversationPane({
     event.preventDefault();
     const text = draft.trim();
     if ((!text && !image.file) || busy) return;
+    const file = image.file;
     setBusy(true);
+    focusComposer();
+    // Texto sai da caixa na hora, para já escrever a próxima; falhou, volta.
+    // Com imagem, a prévia e a legenda ficam até o envio terminar.
+    if (!file) setDraft("");
     try {
-      const result = image.file
-        ? await sendStaffImage(conversation.id, image.file, text)
+      const result = file
+        ? await sendStaffImage(conversation.id, file, text)
         : await replyAsStaff(conversation.id, text);
       onSent(result.conversation, result.message);
-      setDraft("");
-      image.clear();
+      if (file) {
+        setDraft("");
+        image.clear();
+      }
     } catch (error) {
+      if (!file) setDraft((current) => restoreDraft(text, current));
       toastError(error instanceof Error ? error.message : "Resposta não enviada.");
     } finally {
       setBusy(false);
@@ -482,7 +494,7 @@ function ConversationPane({
                 setDraft(event.currentTarget.value);
                 quick.onTyped(event.currentTarget);
               }}
-              onPaste={image.onPaste}
+              onPaste={busy ? undefined : image.onPaste}
               onKeyDown={(event) => {
                 // Lista do "/" aberta: Enter/Tab escolhem a mensagem, não enviam.
                 if (quick.handleKey(event)) return;
@@ -494,7 +506,8 @@ function ConversationPane({
               }}
               maxLength={2000}
               rows={2}
-              disabled={busy}
+              // `readOnly`, nunca `disabled`: desativar tira o cursor da caixa.
+              readOnly={busy && image.file !== null}
               aria-label="Responder como suporte"
               placeholder={
                 image.file
@@ -505,11 +518,12 @@ function ConversationPane({
                       ? "Responder como suporte (Enter envia · / mensagens rápidas · Ctrl+V cola imagem)"
                       : "Responder como suporte (Enter envia · Ctrl+V cola imagem)"
               }
-              className="min-h-[50px] min-w-0 flex-1 resize-none rounded-[16px] border border-brand-border bg-[image:var(--brand-surface-fill)] px-[14px] py-[12px] font-poppins text-[15px] lg:px-[20px] text-white outline-none placeholder:text-white/50 focus-visible:border-brand-orange disabled:opacity-60"
+              className="min-h-[50px] min-w-0 flex-1 resize-none rounded-[16px] border border-brand-border bg-[image:var(--brand-surface-fill)] px-[14px] py-[12px] font-poppins text-[15px] lg:px-[20px] text-white outline-none placeholder:text-white/50 focus-visible:border-brand-orange read-only:opacity-60"
             />
             </div>
             <button
               type="submit"
+              onMouseDown={keepComposerFocus}
               disabled={busy || (draft.trim() === "" && !image.file)}
               className="h-[50px] shrink-0 rounded-full bg-brand-orange px-[18px] font-poppins text-[15px] font-bold lg:px-[26px] text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >

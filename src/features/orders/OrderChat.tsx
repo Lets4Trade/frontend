@@ -8,6 +8,7 @@ import { CHAT_IMAGE_TYPES, MessageImage, PendingImage, useChatImageDraft } from 
 import type { SocketStatus } from "@/features/support/socket";
 import { StaffAvatar } from "@/features/support/StaffAvatar";
 import { startsStaffRun, type ChatMessage, type ConversationStatus } from "@/features/support/types";
+import { keepComposerFocus, restoreDraft, useComposerFocus } from "@/features/support/useComposerFocus";
 import { useConversation } from "@/features/support/useConversation";
 
 /**
@@ -81,6 +82,7 @@ export function OrderChat({
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const focusComposer = useComposerFocus(inputRef, image.file ?? closing);
 
   // Encerrar não pede confirmação: escrever de novo reabre.
   async function handleClose() {
@@ -104,8 +106,18 @@ export function OrderChat({
     const text = draft.trim();
     if ((text === "" && !image.file) || sending) return;
 
+    const file = image.file;
     setSending(true);
     setCreateError(null);
+    focusComposer();
+    // Texto sai da caixa na hora, para já escrever a próxima; falhou, volta.
+    // Com imagem, a prévia e a legenda ficam até o envio terminar.
+    if (!file) setDraft("");
+    const restore = () => {
+      if (!file) setDraft((current) => restoreDraft(text, current));
+    };
+    // A conversa abriu: daqui em diante o texto já chegou à equipe.
+    let delivered = false;
     try {
       if (!conversationId) {
         // Sem conversa ainda: a primeira mensagem a abre. Só com imagem, a
@@ -117,22 +129,24 @@ export function OrderChat({
         });
         setConversationId(created.conversation.id);
         append(created.message);
-        if (image.file) append(await sendImageHttp(created.conversation.id, image.file));
-        setDraft("");
-        image.clear();
-      } else if (image.file ? await sendImage(image.file, text) : await send(text)) {
-        // Limpa só depois da confirmação: se falhar, o texto fica no campo.
+        delivered = true;
+        if (file) append(await sendImageHttp(created.conversation.id, file));
+      } else if (!(file ? await sendImage(file, text) : await send(text))) {
+        restore();
+        return;
+      }
+      if (file) {
         setDraft("");
         image.clear();
       }
     } catch (cause) {
+      if (!delivered) restore();
       setCreateError(cause instanceof Error ? cause.message : "Mensagem não enviada.");
     } finally {
       setSending(false);
     }
   }
 
-  const disabled = sending;
   const noteStatus: SocketStatus | "sem-conversa" | "encerrada" = !conversationId
     ? "sem-conversa"
     : closed
@@ -210,18 +224,19 @@ export function OrderChat({
             type="text"
             value={draft}
             onChange={(event) => setDraft(event.currentTarget.value)}
-            onPaste={image.onPaste}
-            disabled={disabled}
+            onPaste={sending ? undefined : image.onPaste}
+            // `readOnly`, nunca `disabled`: desativar tira o cursor da caixa.
+            readOnly={sending && image.file !== null}
             maxLength={2000}
             aria-label="Escrever mensagem"
             placeholder={image.file ? "Legenda (opcional)" : "Escrever mensagem"}
-            className="h-[50px] min-w-0 flex-1 rounded-full border border-brand-border lg:w-[375px] lg:flex-none bg-[image:var(--brand-surface-fill)] px-[25px] font-poppins text-[16px] tracking-[0.16px] text-white outline-none placeholder:text-white/60 focus-visible:border-brand-orange disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-[50px] min-w-0 flex-1 rounded-full border border-brand-border lg:w-[375px] lg:flex-none bg-[image:var(--brand-surface-fill)] px-[25px] font-poppins text-[16px] tracking-[0.16px] text-white outline-none placeholder:text-white/60 focus-visible:border-brand-orange read-only:opacity-60"
           />
           <ComposerButton
             type="submit"
             label="Enviar mensagem"
             icon="/icons/order/send-button.svg"
-            disabled={disabled || (draft.trim() === "" && !image.file)}
+            disabled={sending || (draft.trim() === "" && !image.file)}
           />
           {/* Anexar imagem (2026-12-01): o botão da galeria do arquivo abre o
               seletor; Ctrl+V no campo também anexa. */}
@@ -229,7 +244,7 @@ export function OrderChat({
             type="button"
             label="Anexar imagem"
             icon="/icons/order/gallery-button.svg"
-            disabled={disabled}
+            disabled={sending}
             onClick={() => fileRef.current?.click()}
           />
           <input
@@ -387,6 +402,7 @@ function ComposerButton({
       type={type}
       disabled={disabled}
       onClick={onClick}
+      onMouseDown={type === "submit" ? keepComposerFocus : undefined}
       title={onClick ? `${label} (ou cole com Ctrl+V)` : undefined}
       aria-label={label}
       className="size-[50px] shrink-0 rounded-full transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
