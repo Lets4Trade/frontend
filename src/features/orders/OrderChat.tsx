@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { chatImageUrl, createConversation, sendImageHttp } from "@/features/support/api";
 import { CHAT_IMAGE_TYPES, MessageImage, PendingImage, useChatImageDraft } from "@/features/support/ChatImage";
 import type { SocketStatus } from "@/features/support/socket";
+import { OrderNotifyInvite } from "@/features/support/ReplyAlerts";
 import { StaffAvatar } from "@/features/support/StaffAvatar";
 import { startsStaffRun, type ChatMessage, type ConversationStatus } from "@/features/support/types";
 import { keepComposerFocus, restoreDraft, useComposerFocus } from "@/features/support/useComposerFocus";
@@ -157,11 +158,15 @@ export function OrderChat({
   let lastDay = "";
 
   return (
+    // `#chat`: o número do pedido (lista, resumo, pagamento) leva direto aqui —
+    // na caixa de fora, para o convite de avisos entrar na tela junto.
+    <div id="chat" className="relative w-full max-w-[555px] scroll-mt-[110px] lg:scroll-mt-[180px]">
+    {/* EM CIMA do chat (2026-12-16, pedido do usuário). No desktop ocupa os
+        192px livres acima, sem empurrar o chat do lugar do desenho. */}
+    <OrderNotifyInvite className="mb-[12px] lg:absolute lg:inset-x-0 lg:bottom-full" />
     <section
-      // `#chat`: o número do pedido (lista, resumo, pagamento) leva direto aqui.
-      id="chat"
       aria-label="Conversa sobre o pedido"
-      className="flex h-[560px] w-full max-w-[555px] scroll-mt-[110px] flex-col rounded-[30px] border border-white/20 bg-[#070707] p-[16px] lg:h-[696px] lg:p-[25px]"
+      className="flex h-[560px] w-full flex-col rounded-[30px] border border-white/20 bg-[#070707] p-[16px] lg:h-[696px] lg:p-[25px]"
     >
       {justPaid ? (
         <div
@@ -268,6 +273,7 @@ export function OrderChat({
         )}
       </form>
     </section>
+    </div>
   );
 }
 

@@ -113,9 +113,11 @@ export function HeaderHoursStrip({
   if (schedule.length === 0 && !whatsappHref) return null;
   return (
     <div
+      // Colada na linha da logo (2026-12-16, pedido do usuário): sem divisória e
+      // com 6px até os botões (eram 15 com a divisória).
       className={cn(
-        "flex items-center justify-center border-t border-white/10 px-[16px] md:hidden",
-        whatsappHref ? "gap-[8px] py-[5px] max-[385px]:gap-[6px] max-[385px]:px-[12px]" : "py-[6px]",
+        "relative -mt-[3px] flex items-center justify-center px-[16px] pb-[6px] md:hidden",
+        whatsappHref && "gap-[8px] max-[385px]:gap-[6px] max-[385px]:px-[12px]",
       )}
       data-admin-section="layout:horario"
     >
@@ -145,8 +147,9 @@ export function HeaderHoursStrip({
       {whatsappHref ? (
         <WhatsAppCall
           href={whatsappHref}
-          // `after`: área de toque maior que a pílula de 22px.
-          className="relative flex h-[22px] shrink-0 gap-[5px] px-[9px] text-[10px] after:absolute after:-inset-y-[6px] after:inset-x-0 max-[358px]:gap-0 max-[358px]:px-[7px]"
+          // `after`: área de toque maior que a pílula de 22px. Em cima só 3px:
+          // carrinho e menu ficam logo acima e não podem perder toque.
+          className="relative flex h-[22px] shrink-0 gap-[5px] px-[9px] text-[10px] after:absolute after:-top-[3px] after:-bottom-[6px] after:inset-x-0 max-[358px]:gap-0 max-[358px]:px-[7px]"
         >
           <span className="max-[358px]:hidden">WHATSAPP</span>
         </WhatsAppCall>

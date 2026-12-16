@@ -1,7 +1,9 @@
 "use client";
 
+import { Bell } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { playChime, useAudioUnlock } from "@/lib/chime";
+import { cn } from "@/lib/cn";
 import {
   disableNotify,
   enableNotify,
@@ -161,13 +163,8 @@ function notifyBrowser(summary: ConversationSummary) {
   }
 }
 
-/**
- * Liga/desliga os avisos — dentro do popup do chat. O pedido de permissão nasce
- * do CLIQUE (pedir sozinho ao abrir a página é o que faz o navegador bloquear o
- * site). Com push (2026-12-01) o aviso chega com o site fechado, inclusive no
- * celular; no iPhone, só com o site na Tela de Início (regra da Apple).
- */
-export function ReplyNotifyToggle() {
+/** Estado dos avisos + o clique que liga/desliga — popup do chat e chat do pedido. */
+function useNotifyToggle() {
   const state = useSyncExternalStore(subscribeNotify, readNotifyState, serverNotifyState);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -175,17 +172,6 @@ export function ReplyNotifyToggle() {
   useEffect(() => {
     if (readNotifyState() === "loading") void refreshNotify();
   }, []);
-
-  if (state === "loading" || state === "unsupported") return null;
-
-  if (state === "ios-install") {
-    return (
-      <p className="font-helvetica text-[12px] leading-[16px] text-brand-fg-subtle">
-        Para receber avisos no iPhone: toque em <strong className="text-white/80">Compartilhar</strong> →{" "}
-        <strong className="text-white/80">Adicionar à Tela de Início</strong> e abra o site por lá.
-      </p>
-    );
-  }
 
   async function toggle() {
     setBusy(true);
@@ -196,6 +182,94 @@ export function ReplyNotifyToggle() {
     } finally {
       setBusy(false);
     }
+  }
+
+  return { state, busy, error, toggle };
+}
+
+/**
+ * Convite para ligar os avisos em cima do chat do pedido (2026-12-16, pedido do
+ * usuário): quem acabou de pagar sai da página, e o botão só existia no popup
+ * do canto. Já ligado, fica a confirmação discreta, com o "desligar".
+ */
+export function OrderNotifyInvite({ className }: { className?: string }) {
+  const { state, busy, error, toggle } = useNotifyToggle();
+
+  if (state === "loading" || state === "unsupported") return null;
+
+  return (
+    <div
+      className={cn(
+        "rounded-[18px] border px-[16px] py-[10px]",
+        state === "on" ? "border-white/15 bg-[#070707]" : "border-brand-orange/35 bg-brand-orange/10",
+        className,
+      )}
+    >
+      <div className="flex items-center gap-[12px]">
+        <Bell aria-hidden className="size-[18px] shrink-0 text-brand-orange" />
+        <p role="status" className="min-w-0 flex-1 font-helvetica text-[13px] leading-[18px] text-white/85">
+          {state === "ios-install" ? (
+            <>
+              Para ser avisado no iPhone, toque em <strong>Compartilhar</strong> →{" "}
+              <strong>Adicionar à Tela de Início</strong> e abra o site por lá.
+            </>
+          ) : state === "blocked" ? (
+            "Os avisos estão bloqueados. Para receber, libere no cadeado ao lado do endereço do site."
+          ) : state === "on" ? (
+            "Avisos ligados: você será avisado quando o atendente responder."
+          ) : (
+            "Quer ser avisado quando o atendente responder?"
+          )}
+        </p>
+        {state === "on" ? (
+          <button
+            type="button"
+            onClick={toggle}
+            disabled={busy}
+            className="shrink-0 font-helvetica text-[12px] text-brand-fg-subtle underline-offset-[3px] hover:text-white hover:underline disabled:opacity-60"
+          >
+            {busy ? "Um instante…" : "Desligar"}
+          </button>
+        ) : null}
+        {state === "off" ? (
+          <button
+            type="button"
+            onClick={toggle}
+            disabled={busy}
+            className="h-[34px] shrink-0 rounded-full bg-[image:var(--brand-orange-gradient)] px-[16px] font-poppins text-[12px] font-bold text-white transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-60"
+          >
+            {busy ? "Um instante…" : "Ativar avisos"}
+          </button>
+        ) : null}
+      </div>
+      {/* Bloqueado: o texto acima já explica o que fazer. */}
+      {error && state !== "blocked" ? (
+        <p role="alert" className="mt-[6px] font-helvetica text-[12px] leading-[16px] text-red-300">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Liga/desliga os avisos — dentro do popup do chat. O pedido de permissão nasce
+ * do CLIQUE (pedir sozinho ao abrir a página é o que faz o navegador bloquear o
+ * site). Com push (2026-12-01) o aviso chega com o site fechado, inclusive no
+ * celular; no iPhone, só com o site na Tela de Início (regra da Apple).
+ */
+export function ReplyNotifyToggle() {
+  const { state, busy, error, toggle } = useNotifyToggle();
+
+  if (state === "loading" || state === "unsupported") return null;
+
+  if (state === "ios-install") {
+    return (
+      <p className="font-helvetica text-[12px] leading-[16px] text-brand-fg-subtle">
+        Para receber avisos no iPhone: toque em <strong className="text-white/80">Compartilhar</strong> →{" "}
+        <strong className="text-white/80">Adicionar à Tela de Início</strong> e abra o site por lá.
+      </p>
+    );
   }
 
   return (
