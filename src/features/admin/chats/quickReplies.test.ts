@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyQuickReply, canEditQuickReplies, matchQuickReplies, normalizeShortcut, slashToken, type QuickReply } from "./quickReplies";
+import { applyQuickReply, canEditQuickReplies, matchQuickReplies, normalizeShortcut, searchQuickReplies, slashToken, type QuickReply } from "./quickReplies";
 
 const replies: QuickReply[] = [
   { id: "1", shortcut: "obg", body: "Obrigado por contar conosco!" },
@@ -36,6 +36,28 @@ describe("matchQuickReplies", () => {
 
   it("só a barra mostra todas", () => {
     expect(matchQuickReplies(replies, "")).toHaveLength(3);
+  });
+});
+
+describe("searchQuickReplies", () => {
+  const ids = (search: string) => searchQuickReplies(replies, search).map((reply) => reply.id);
+
+  it("vazio mostra todas, na ordem da lista", () => {
+    expect(ids("")).toEqual(["1", "2", "3"]);
+    expect(ids("  / ")).toEqual(["1", "2", "3"]);
+  });
+
+  it("acha pelo atalho ou pelo texto, atalho primeiro", () => {
+    expect(ids("/PIX")).toEqual(["2", "3"]);
+    expect(ids("obrigado")).toEqual(["2", "1"]);
+    expect(ids("nada disso")).toEqual([]);
+  });
+
+  it("ignora acento e exige todas as palavras, em qualquer ordem", () => {
+    const list: QuickReply[] = [{ id: "a", shortcut: "prazo", body: "A entrega é feita em até 30 minutos, você recebe aqui." }];
+    expect(searchQuickReplies(list, "voce ate").length).toBe(1);
+    expect(searchQuickReplies(list, "minutos ENTREGA").length).toBe(1);
+    expect(searchQuickReplies(list, "entrega amanhã").length).toBe(0);
   });
 });
 

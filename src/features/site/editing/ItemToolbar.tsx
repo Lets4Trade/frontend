@@ -1,6 +1,7 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { BannerLinkEditor } from "@/features/admin/BannerLinkEditor";
 import type { GameOption } from "@/features/site/sections";
 import { cn } from "@/lib/cn";
 
@@ -35,6 +36,8 @@ export type ItemSelection = {
    * quando a pessoa só queria mover o card era um susto a cada clique.
    */
   imageField?: "image" | "secondaryImage";
+  /** Link gravado do item (banner da home), para o botão "link" abrir nele. */
+  href?: string;
 };
 
 export function ItemToolbar({
@@ -43,6 +46,7 @@ export function ItemToolbar({
   confirmingRemove,
   games,
   onPickGame,
+  onSaveLink,
   onMove,
   onChangeImage,
   onAdd,
@@ -59,6 +63,8 @@ export function ItemToolbar({
    */
   games?: GameOption[];
   onPickGame?: (gameId: string) => void;
+  /** Só banner: para onde leva ao clicar. Ausente = sem o botão "link". */
+  onSaveLink?: (href: string | null) => Promise<boolean>;
   onMove: (direction: -1 | 1) => void;
   onChangeImage: () => void;
   onAdd: () => void;
@@ -107,6 +113,20 @@ export function ItemToolbar({
           </ToolbarButton>
           {games && onPickGame ? (
             <GamePicker games={games} disabled={busy} onPick={onPickGame} />
+          ) : null}
+          {onSaveLink ? (
+            <BannerLinkEditor
+              href={selection.href}
+              disabled={busy}
+              onSave={onSaveLink}
+              label={selection.href ? `Link do banner: ${selection.href}` : "Pôr link no banner"}
+              triggerClassName={cn(
+                "h-[26px] rounded-full px-[10px] font-poppins text-[12px] transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40",
+                selection.href ? "text-brand-orange" : "text-white/80",
+              )}
+            >
+              {selection.href ? "link ✓" : "link"}
+            </BannerLinkEditor>
           ) : null}
           {selection.imageField ? (
             <ToolbarButton onClick={onChangeImage} disabled={busy} label="Trocar a imagem">

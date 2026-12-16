@@ -1,7 +1,8 @@
 "use client";
 
 import { X } from "lucide-react";
-import { ToastBar, Toaster, toast } from "react-hot-toast";
+import { useCallback, useEffect, useRef } from "react";
+import { ToastBar, Toaster, toast, useToasterStore } from "react-hot-toast";
 
 /**
  * Os avisos efêmeros do painel.
@@ -76,9 +77,38 @@ export function AdminToaster() {
   );
 }
 
+/**
+ * Um aviso por vez (2026-12-16, pedido do usuário: "no lugar de empilhar, só
+ * sobrepor"). Como eles ficam até fechar, três salvamentos viravam três caixas.
+ * `remove` (e não `dismiss`) tira o anterior na hora, sem animação de saída, e o
+ * novo entra no lugar — dá para perceber que mudou mesmo com o texto igual.
+ */
+function only(show: () => void) {
+  toast.remove();
+  show();
+}
+
 /** Confirmação de algo que acabou de dar certo. */
 export function toastOk(message: string) {
-  toast.success(message);
+  only(() => toast.success(message));
+}
+
+/**
+ * O canto dos avisos, para quem divide o lugar com eles (card de mensagem do
+ * chat). `busy`: há aviso na tela, espere a vez em vez de ficar por baixo.
+ * `clearOk`: tira a confirmação porque chegou algo mais importante — ERRO fica,
+ * a pessoa precisa ler.
+ */
+export function useToastSlot() {
+  const { toasts } = useToasterStore();
+  const latest = useRef(toasts);
+  useEffect(() => {
+    latest.current = toasts;
+  }, [toasts]);
+  const clearOk = useCallback(() => {
+    for (const item of latest.current) if (item.type === "success") toast.remove(item.id);
+  }, []);
+  return { busy: toasts.some((item) => item.visible), clearOk };
 }
 
 /**
@@ -89,5 +119,5 @@ export function toastOk(message: string) {
  * algo que um cliente digitou.
  */
 export function toastError(message: string) {
-  toast.error(message);
+  only(() => toast.error(message));
 }

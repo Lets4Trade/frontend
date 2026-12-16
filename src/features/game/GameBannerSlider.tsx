@@ -1,7 +1,7 @@
 "use client";
 
+import { BannerAnchor } from "@/components/ui/BannerAnchor";
 import Image, { getImageProps } from "next/image";
-import Link from "next/link";
 import { useState, type KeyboardEvent } from "react";
 import type { GameBanner } from "./types";
 import { useBannerAutoplay } from "./useBannerAutoplay";
@@ -92,13 +92,13 @@ export function GameBannerSlider({
                 isActive ? "opacity-100" : "opacity-0"
               }`}
             >
-              {banner.href ? (
-                <Link href={banner.href} className="absolute inset-0">
-                  <BannerArt banner={banner} priority={index === 0} />
-                </Link>
-              ) : (
+              <BannerAnchor
+                href={banner.href}
+                label={`${banner.image.alt || "Banner"} ${index + 1}`}
+                className="absolute inset-0"
+              >
                 <BannerArt banner={banner} priority={index === 0} />
-              )}
+              </BannerAnchor>
             </div>
           );
         })}

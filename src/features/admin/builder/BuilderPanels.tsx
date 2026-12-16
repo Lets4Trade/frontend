@@ -5,17 +5,19 @@ import { slugify, slugifyDraft } from "@/lib/slugify";
 import Image from "next/image";
 import { useRef, useTransition } from "react";
 import { TextField } from "@/components/ui/TextField";
-import { toastError } from "@/components/ui/Toasts";
+import { toastError, toastOk } from "@/components/ui/Toasts";
 import { ACTION_FAILED_MESSAGE, ACTION_FAILED_UPLOAD_MESSAGE, runAction } from "@/lib/safeAction";
 import {
   removeBannerAction,
   removeBannerMobileAction,
   replaceBannerImageAction,
   reorderBannersAction,
+  setBannerLinkAction,
   uploadBannerAction,
   uploadBannerMobileAction,
 } from "./actions";
 import { DESCRIPTION_LIMITS } from "@/features/game/description";
+import { BannerLinkEditor } from "@/features/admin/BannerLinkEditor";
 import { MarkdownTextArea } from "@/features/admin/MarkdownTextArea";
 import type {
   BuilderCategory,
@@ -867,6 +869,22 @@ export function BannerPanel({
     });
   }
 
+  // Link do banner (2026-12-16): grava na hora, como as artes.
+  async function setLink(bannerId: string, href: string | null): Promise<boolean> {
+    const result = await runAction(() => setBannerLinkAction(gameId, bannerId, href), {
+      ok: false as const,
+      reason: "error" as const,
+      message: ACTION_FAILED_MESSAGE,
+    });
+    if (!result.ok) {
+      toastError(result.message ?? "Não foi possível salvar o link do banner.");
+      return false;
+    }
+    onChange(banners.map((banner) => (banner.id === bannerId ? { ...banner, href } : banner)));
+    toastOk(href ? "Link do banner salvo." : "Banner sem link.");
+    return true;
+  }
+
   // A ordem grava NA HORA, como o upload: banner nunca fica "pendente de
   // publicação". A tela muda antes e volta atrás se o servidor recusar.
   function move(index: number, direction: -1 | 1) {
@@ -929,6 +947,15 @@ export function BannerPanel({
               onPick={(file) => setMobile(banner.id, file)}
               onRemove={() => setMobile(banner.id, null)}
             />
+            <BannerLinkEditor
+              href={banner.href}
+              disabled={pending}
+              onSave={(href) => setLink(banner.id, href)}
+              label={`Link do banner ${index + 1}${banner.href ? `: ${banner.href}` : ""}`}
+              triggerClassName="flex h-[50px] max-w-[260px] items-center gap-[8px] rounded-full border border-white/10 bg-black/40 px-[20px] font-poppins text-[14px] font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+            >
+              <span className="truncate">{banner.href ? `Link: ${banner.href}` : "+ Link"}</span>
+            </BannerLinkEditor>
             <RowButton
               label={`Mover banner ${index + 1} para cima`}
               onClick={() => move(index, -1)}

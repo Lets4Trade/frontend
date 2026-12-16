@@ -1,4 +1,6 @@
+import { WhatsAppGlyph } from "@/components/ui/WhatsAppGlyph";
 import type { ScheduleLine } from "@/features/support/hours";
+import { cn } from "@/lib/cn";
 
 /**
  * Horário de atendimento, por extenso, no meio do cabeçalho (2026-10-16).
@@ -13,30 +15,78 @@ import type { ScheduleLine } from "@/features/support/hours";
  * query o bloco mede o próprio espaço — abaixo de 220px some, em vez de
  * encostar no selo ou nos botões. Sem JS, sem medir no navegador.
  *
+ * Botão do WhatsApp embaixo do horário (2026-12-16, pedido do usuário): pílula
+ * de fundo ESCURO com a borda verde (o fundo verde e a versão só com texto
+ * foram vistos e recusados). É menor
+ * que o horário, então aparece já a partir de 120px: deslogado em notebook o
+ * horário não cabe, e é justamente o visitante quem mais precisa do contato. O
+ * link é o de `getContacts` (número do painel); sem número, sem botão. O clique
+ * já conta como conversão pelo ouvinte do `GoogleTag`.
+ *
  * Servidor puro: o horário vem do layout cacheado; não há estado.
  */
-export function HeaderHours({ title, schedule }: { title: string; schedule: readonly ScheduleLine[] }) {
-  if (schedule.length === 0) return null;
+export function HeaderHours({
+  title,
+  schedule,
+  whatsappHref,
+}: {
+  title: string;
+  schedule: readonly ScheduleLine[];
+  whatsappHref?: string;
+}) {
+  if (schedule.length === 0 && !whatsappHref) return null;
   return (
     <div className="@container hidden min-w-0 flex-1 md:block" data-admin-section="layout:horario">
-      <div className="hidden flex-col items-center text-center @min-[220px]:flex">
-        <span className="font-poppins text-[10px] leading-[14px] font-bold tracking-[0.08em] text-brand-orange uppercase">
-          {title}
-        </span>
-        <span className="mt-[3px] flex flex-wrap justify-center gap-x-[10px] font-poppins text-[13px] leading-[18px] font-bold text-white">
-          {schedule.map((line, index) => (
-            <span key={line.days} className="whitespace-nowrap">
-              {index > 0 ? (
-                <span aria-hidden className="mr-[10px] text-brand-orange">
-                  ·
-                </span>
-              ) : null}
-              <span className="font-bold">{line.days}</span> {line.hours}
-            </span>
-          ))}
-        </span>
-      </div>
+      {schedule.length > 0 ? (
+        <div className="hidden flex-col items-center text-center @min-[220px]:flex">
+          <span className="font-poppins text-[10px] leading-[14px] font-bold tracking-[0.08em] text-brand-orange uppercase">
+            {title}
+          </span>
+          <span className="mt-[3px] flex flex-wrap justify-center gap-x-[10px] font-poppins text-[13px] leading-[18px] font-bold text-white">
+            {schedule.map((line, index) => (
+              <span key={line.days} className="whitespace-nowrap">
+                {index > 0 ? (
+                  <span aria-hidden className="mr-[10px] text-brand-orange">
+                    ·
+                  </span>
+                ) : null}
+                <span className="font-bold">{line.days}</span> {line.hours}
+              </span>
+            ))}
+          </span>
+        </div>
+      ) : null}
+      {whatsappHref ? (
+        <WhatsAppCall href={whatsappHref} className="mx-auto hidden w-fit @min-[120px]:flex @min-[220px]:mt-[5px]">
+          {/* Vão apertado (1280 deslogado): só "WHATSAPP". */}
+          <span className="hidden @min-[170px]:inline">CHAMAR NO </span>WHATSAPP
+        </WhatsAppCall>
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * A pílula do WhatsApp, igual no desktop e no celular. O ícone toca como
+ * telefone, com ondas verdes saindo dele (`.wa-call` em globals.css).
+ */
+function WhatsAppCall({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Chamar no WhatsApp"
+      className={cn(
+        "wa-call h-[26px] items-center justify-center gap-[6px] rounded-full border border-[#25d366]/60 bg-brand-surface px-[12px] font-poppins text-[11px] font-bold whitespace-nowrap text-white transition-colors hover:border-[#25d366] focus-visible:ring-2 focus-visible:ring-[#25d366] focus-visible:outline-none",
+        className,
+      )}
+    >
+      <span aria-hidden className="wa-call-icon relative isolate inline-flex shrink-0">
+        <WhatsAppGlyph className="size-[14px]" />
+      </span>
+      <span>{children}</span>
+    </a>
   );
 }
 
@@ -45,22 +95,62 @@ export function HeaderHours({ title, schedule }: { title: string; schedule: read
  * ainda DENTRO do cabeçalho — uma faixa fina que acompanha a rolagem junto
  * (o cabeçalho é `sticky`). Na barra de ~400px não cabe ao lado da logo, do
  * selo e do carrinho. Do `md` em diante quem mostra é o `HeaderHours`.
+ *
+ * Com WhatsApp (2026-12-16, pedido do usuário): "ATENDIMENTO", o horário e o
+ * botão na MESMA linha. Para caber, o título perde o "Horário de", a letra
+ * encolhe abaixo de 385px e o botão fica só com o ícone abaixo de 358px.
+ * Duas linhas e bloco compacto foram vistos e recusados.
  */
-export function HeaderHoursStrip({ title, schedule }: { title: string; schedule: readonly ScheduleLine[] }) {
-  if (schedule.length === 0) return null;
+export function HeaderHoursStrip({
+  title,
+  schedule,
+  whatsappHref,
+}: {
+  title: string;
+  schedule: readonly ScheduleLine[];
+  whatsappHref?: string;
+}) {
+  if (schedule.length === 0 && !whatsappHref) return null;
   return (
     <div
-      className="flex flex-wrap items-center justify-center gap-x-[8px] gap-y-[2px] border-t border-white/10 px-[16px] py-[6px] text-center md:hidden"
+      className={cn(
+        "flex items-center justify-center border-t border-white/10 px-[16px] md:hidden",
+        whatsappHref ? "gap-[8px] py-[5px] max-[385px]:gap-[6px] max-[385px]:px-[12px]" : "py-[6px]",
+      )}
       data-admin-section="layout:horario"
     >
-      <span className="font-poppins text-[9px] leading-[14px] font-bold tracking-[0.08em] text-brand-orange uppercase">
-        {title}
-      </span>
-      {schedule.map((line) => (
-        <span key={line.days} className="font-poppins text-[11px] leading-[14px] font-bold whitespace-nowrap text-white">
-          <span className="font-bold">{line.days}</span> {line.hours}
-        </span>
-      ))}
+      {schedule.length > 0 ? (
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-center justify-center gap-y-[2px] text-center",
+            whatsappHref ? "gap-x-[6px]" : "gap-x-[8px]",
+          )}
+        >
+          <span className="font-poppins text-[9px] leading-[14px] font-bold tracking-[0.08em] text-brand-orange uppercase">
+            {whatsappHref ? title.replace(/^hor[aá]rio de /i, "") : title}
+          </span>
+          {schedule.map((line) => (
+            <span
+              key={line.days}
+              className={cn(
+                "font-poppins text-[11px] leading-[14px] font-bold whitespace-nowrap text-white",
+                whatsappHref && "max-[385px]:text-[10px]",
+              )}
+            >
+              <span className="font-bold">{line.days}</span> {line.hours}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {whatsappHref ? (
+        <WhatsAppCall
+          href={whatsappHref}
+          // `after`: área de toque maior que a pílula de 22px.
+          className="relative flex h-[22px] shrink-0 gap-[5px] px-[9px] text-[10px] after:absolute after:-inset-y-[6px] after:inset-x-0 max-[358px]:gap-0 max-[358px]:px-[7px]"
+        >
+          <span className="max-[358px]:hidden">WHATSAPP</span>
+        </WhatsAppCall>
+      ) : null}
     </div>
   );
 }

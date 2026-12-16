@@ -7,6 +7,7 @@ import { CartButton } from "@/features/cart/CartButton";
 import { getMenuGames } from "@/features/game/menuGames";
 import { getLoyaltyTiers } from "@/features/loyalty/publicTiers";
 import { getPublicGifts } from "@/features/gifts/publicGifts";
+import { getContacts } from "@/features/site/contacts";
 import { getLayoutContent } from "@/features/site/layoutContent";
 import { minOrderFrom } from "@/features/payment/types";
 import { scheduleLines } from "@/features/support/hours";
@@ -72,7 +73,7 @@ export async function SiteHeader({ user }: { user?: SessionUser } = {}) {
    * chamada quase nunca sai da máquina. Em série, o cabeçalho de TODA página
    * pagaria a soma das duas latências na primeira renderização de cada hora.
    */
-  const [sessao, { tiers }, layout, games, gifts, presence] = await Promise.all([
+  const [sessao, { tiers }, layout, games, gifts, presence, contacts] = await Promise.all([
     user ? Promise.resolve(user) : getSessionUser(),
     getLoyaltyTiers(),
     getLayoutContent(),
@@ -84,6 +85,8 @@ export async function SiteHeader({ user }: { user?: SessionUser } = {}) {
     // Atendentes online (2026-10-16) — só para o cartão do menu do celular;
     // cacheada 30 s, a mesma leitura do botão do chat (o Next deduplica).
     getSupportPresence(),
+    // Número do WhatsApp (botão embaixo do horário) — cacheado e deduplicado.
+    getContacts(),
   ]);
 
   // Os rótulos e a marca vêm do painel ("Cabeçalho e rodapé" em
@@ -199,7 +202,7 @@ export async function SiteHeader({ user }: { user?: SessionUser } = {}) {
 
         {/* Lado direito: horário (ocupa o vão, some se não couber) + botões. */}
         <div className="flex min-w-0 flex-1 items-center gap-[12px] md:gap-[25px]">
-          <HeaderHours title={hours.title} schedule={schedule} />
+          <HeaderHours title={hours.title} schedule={schedule} whatsappHref={contacts.whatsapp?.href} />
 
           <div className="ml-auto flex shrink-0 items-center gap-[10px] md:gap-[25px]">
             {sessao ? null : (
@@ -266,7 +269,7 @@ export async function SiteHeader({ user }: { user?: SessionUser } = {}) {
       {/* Celular: horário numa faixa abaixo da barra, dentro do cabeçalho. A
           barra do celular tem 60px (2026-10-23, pedido do usuário: com os 83px
           do desktop sobravam ~20px vazios entre os ícones e o horário). */}
-      <HeaderHoursStrip title={hours.title} schedule={schedule} />
+      <HeaderHoursStrip title={hours.title} schedule={schedule} whatsappHref={contacts.whatsapp?.href} />
     </header>
   );
 }

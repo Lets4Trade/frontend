@@ -1,14 +1,14 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSessionRole } from "@/features/auth/session";
-import { apiDelete, apiPostFormData, apiPut } from "@/lib/serverApi";
+import { apiDelete, apiPatch, apiPostFormData, apiPut } from "@/lib/serverApi";
 import { revalidatePath, updateTag } from "next/cache";
 import { GAMES_MENU_TAG } from "@/features/game/menuGames";
 import { apiFail, apiOk, bigImage, formEntries, smallImage } from "@/test/actionFixtures";
-import { createGameAction, deactivateGameAction, reorderGamesMenuAction } from "./actions";
+import { createGameAction, deactivateGameAction, reorderGamesMenuAction, setGameHotAction } from "./actions";
 
 vi.mock("@/features/auth/session", () => ({ getSessionRole: vi.fn() }));
-vi.mock("@/lib/serverApi", () => ({ apiPostFormData: vi.fn(), apiDelete: vi.fn(), apiPut: vi.fn() }));
+vi.mock("@/lib/serverApi", () => ({ apiPostFormData: vi.fn(), apiDelete: vi.fn(), apiPut: vi.fn(), apiPatch: vi.fn() }));
 vi.mock("next/cache", () => ({ updateTag: vi.fn(), revalidatePath: vi.fn() }));
 
 const role = vi.mocked(getSessionRole);
@@ -162,6 +162,25 @@ describe("deactivateGameAction", () => {
     const result = await deactivateGameAction("g1");
     expect(result).toEqual({ ok: false, message: "Este game já não existe." });
     expect(updateTag).not.toHaveBeenCalled();
+  });
+});
+
+describe("setGameHotAction (fogo de em alta, 2026-12-16)", () => {
+  const patch = vi.mocked(apiPatch);
+
+  it("grava e derruba o cache do menu", async () => {
+    patch.mockResolvedValue(apiOk({ id: "g1", hot: true }));
+    expect(await setGameHotAction("g1", true)).toEqual({ ok: true });
+    expect(patch).toHaveBeenCalledWith("/admin/games/g1/hot", { hot: true });
+    expect(updateTag).toHaveBeenCalledWith(GAMES_MENU_TAG);
+  });
+
+  it("sem catálogo e id inválido não chamam a API", async () => {
+    role.mockResolvedValue("SUPPORT");
+    expect((await setGameHotAction("g1", true)).ok).toBe(false);
+    role.mockResolvedValue("ADMIN");
+    expect((await setGameHotAction("../x", true)).ok).toBe(false);
+    expect(patch).not.toHaveBeenCalled();
   });
 });
 

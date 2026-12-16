@@ -20,6 +20,7 @@ import {
 } from "./payload";
 import { MAX_BANNERS, type BuilderGame } from "./types";
 import { gameHref } from "@/features/game/href";
+import { bannerLinkKind, MAX_BANNER_LINK } from "@/features/site/bannerLink";
 
 /**
  * As escritas do "Builder de Páginas".
@@ -338,6 +339,27 @@ export async function replaceBannerImageAction(
     ok: true,
     data: { id: result.data.id, imageUrl: backendAsset(result.data.imageUrl) ?? result.data.imageUrl },
   };
+}
+
+/** Etapa 2 — para onde o banner leva ao clicar (2026-12-16). `null` tira o link. */
+export async function setBannerLinkAction(
+  gameId: string,
+  bannerId: string,
+  href: string | null,
+): Promise<BuilderResult<{ id: string; href?: string | null }>> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
+  if (href !== null && (typeof href !== "string" || href.length > MAX_BANNER_LINK || bannerLinkKind(href) === "none")) {
+    return { ok: false, reason: "invalid", message: "Link do banner inválido." };
+  }
+
+  const result = await apiPut<{ id: string; href?: string | null }>(
+    `/admin/game-page/${encodeURIComponent(gameId)}/banners/${encodeURIComponent(bannerId)}/link`,
+    { href },
+  );
+  if (!result.ok) return failure(result);
+  return { ok: true, data: result.data };
 }
 
 /** Etapa 2 — tira a arte do celular; o banner volta a usar a do computador. */

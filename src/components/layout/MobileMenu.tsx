@@ -11,6 +11,7 @@ import { HeaderSearch } from "./HeaderSearch";
 import { SupportStatusCard } from "./SupportStatusCard";
 import { gameHref } from "@/features/game/href";
 import { LogoutButton } from "@/features/auth/LogoutButton";
+import { HotFlame } from "@/components/ui/HotFlame";
 import { MenuGameThumb } from "@/features/game/MenuGameThumb";
 
 /**
@@ -106,7 +107,8 @@ export function MobileMenu({
                       {/* A mesma moldura do menu GAMES do desktop: o quadrado de
                           36px com `object-cover` cortava os logos largos. */}
                       <MenuGameThumb src={game.image} />
-                      <span className="truncate">{game.name}</span>
+                      <span className="min-w-0 truncate">{game.name}</span>
+                      {game.hot ? <HotFlame className="-ml-[5px]" /> : null}
                     </Link>
                   </li>
                 ))}

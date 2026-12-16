@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { BannerAnchor } from "@/components/ui/BannerAnchor";
 import type { SectionItemView } from "@/features/site/content";
 import { useBannerAutoplay } from "@/features/game/useBannerAutoplay";
 import { useBannerSwipe } from "@/features/game/useBannerSwipe";
@@ -78,6 +79,7 @@ export function MobileHeroBanner({
             className={`absolute ${artBox(item.image ?? fallbackImage)}`}
             style={{ ...artStyle(item.image ?? fallbackImage), visibility: index === current ? "visible" : "hidden" }}
           >
+            <BannerAnchor href={item.href} label={`Banner ${index + 1}`} className="absolute inset-0">
             <Image
               src={item.image ?? fallbackImage}
               alt=""
@@ -87,6 +89,7 @@ export function MobileHeroBanner({
               aria-hidden={index !== current}
               className="object-cover"
             />
+            </BannerAnchor>
           </div>
         ))
       )}

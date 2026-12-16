@@ -1,15 +1,16 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { TextField } from "@/components/ui/TextField";
 import { toastOk } from "@/components/ui/Toasts";
 import { cn } from "@/lib/cn";
 import { ACTION_FAILED_MESSAGE, runAction } from "@/lib/safeAction";
 import { AttachImageButton, checkChatImage } from "@/features/support/ChatImage";
 import { quickReplyImageUrl, removeQuickReplyImage, uploadQuickReplyImage } from "./api";
-import { MAX_QUICK_REPLY_BODY, normalizeShortcut, type QuickReply } from "./quickReplies";
+import { MAX_QUICK_REPLY_BODY, normalizeShortcut, searchQuickReplies, type QuickReply } from "./quickReplies";
 import {
   createQuickReplyAction,
   deleteQuickReplyAction,
@@ -41,6 +42,9 @@ const EMPTY_DRAFT: Draft = { id: null, shortcut: "", body: "", image: null, file
 export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[]; canEdit: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const shown = useMemo(() => searchQuickReplies(replies, search), [replies, search]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState<string>();
@@ -90,6 +94,8 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
       }
       toastOk(current.id ? `${label} salva.` : `${label} criada.`);
       setDraft(null);
+      // Criada com a pesquisa ligada: limpa, senão ela pode nem aparecer.
+      if (!current.id) setSearch("");
       router.refresh();
     });
   }
@@ -112,6 +118,7 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
           setDraft(null);
           setError(undefined);
           setConfirming(null);
+          setSearch("");
         }
       }}
     >
@@ -122,6 +129,18 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px]" />
         <Dialog.Content
+          // Cursor já na pesquisa; no toque não, abriria o teclado por cima.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (searchRef.current && window.matchMedia("(pointer: fine)").matches) searchRef.current.focus();
+            else (event.currentTarget as HTMLElement).focus();
+          }}
+          // Esc com texto na pesquisa limpa; o próximo Esc fecha a janela.
+          onEscapeKeyDown={(event) => {
+            if (search === "" || document.activeElement !== searchRef.current) return;
+            event.preventDefault();
+            setSearch("");
+          }}
           className={cn(
             "fixed top-1/2 left-1/2 z-50 w-[680px] max-w-[calc(var(--vw)-32px)]",
             "max-h-[calc(var(--vh)-60px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto",
@@ -139,13 +158,51 @@ export function QuickReplyManager({ replies, canEdit }: { replies: QuickReply[];
             {canEdit ? "" : " Só admin e editor cadastram e editam as mensagens."}
           </Dialog.Description>
 
-          <ul className="mt-[24px] flex flex-col gap-[8px]">
+          {replies.length > 0 ? (
+            // Presa no topo: com a lista longa, continua à mão ao rolar.
+            <div className="sticky top-0 z-10 -mx-[4px] mt-[16px] bg-brand-surface px-[4px] py-[8px]">
+              <div className="relative h-[46px]">
+                <Image
+                  unoptimized
+                  src="/icons/search.svg"
+                  alt=""
+                  width={18}
+                  height={18}
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-[18px] size-[18px] -translate-y-1/2"
+                />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={search}
+                  maxLength={80}
+                  aria-label="Pesquisar mensagens rápidas"
+                  placeholder="Pesquisar por atalho ou texto"
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setConfirming(null);
+                  }}
+                  className="h-full w-full rounded-full border border-brand-border bg-[image:var(--brand-surface-fill)] pr-[18px] pl-[48px] font-poppins text-[14px] text-white outline-none placeholder:text-brand-placeholder focus-visible:border-brand-orange"
+                />
+              </div>
+              <p role="status" className={cn("mt-[6px] pl-[18px] font-poppins text-[12px] text-brand-fg-subtle", search.trim() === "" && "sr-only")}>
+                {search.trim() === "" ? "" : `${shown.length} de ${replies.length}`}
+              </p>
+            </div>
+          ) : null}
+
+          <ul className={cn("flex flex-col gap-[8px]", replies.length > 0 ? "mt-[8px]" : "mt-[24px]")}>
+            {replies.length > 0 && shown.length === 0 ? (
+              <li className="rounded-[16px] border border-white/10 px-[16px] py-[14px] font-poppins text-[14px] break-words text-brand-fg-subtle">
+                Nenhuma mensagem com “{search.trim()}”.
+              </li>
+            ) : null}
             {replies.length === 0 ? (
               <li className="rounded-[16px] border border-white/10 px-[16px] py-[14px] font-poppins text-[14px] text-brand-fg-subtle">
                 Nenhuma mensagem rápida ainda.
               </li>
             ) : (
-              replies.map((reply) => (
+              shown.map((reply) => (
                 <li
                   key={reply.id}
                   className="flex items-start gap-[12px] rounded-[16px] border border-white/10 bg-black/20 px-[16px] py-[12px]"

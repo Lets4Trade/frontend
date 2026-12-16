@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { buttonVariants } from "@/components/ui/Button";
+import { HotFlame } from "@/components/ui/HotFlame";
 import { MenuGameThumb } from "@/features/game/MenuGameThumb";
 import type { MenuGame } from "@/features/game/menuGames";
 import { cn } from "@/lib/cn";
@@ -66,7 +67,8 @@ export function GamesMenu({ label, games }: { label: string; games: MenuGame[] }
                   className="flex items-center gap-[12px] rounded-[12px] px-[12px] py-[8px] font-poppins text-[14px] text-white outline-none transition-colors hover:bg-white/5 focus:bg-white/5"
                 >
                   <MenuGameThumb src={game.image} />
-                  <span className="truncate">{game.name}</span>
+                  <span className="min-w-0 truncate">{game.name}</span>
+                  {game.hot ? <HotFlame className="-ml-[5px]" /> : null}
                 </Link>
               </DropdownMenu.Item>
             ))}

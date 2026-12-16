@@ -21,9 +21,12 @@ export type MenuGame = {
   slug: string;
   name: string;
   image: string | null;
+  /** Em alta (2026-12-16): ícone de fogo ao lado do nome. */
+  hot: boolean;
 };
 
-type RawGame = { slug: string; name: string; imageUrl: string | null };
+/** `isHot` ausente (API antiga) = sem fogo. */
+type RawGame = { slug: string; name: string; imageUrl: string | null; isHot?: boolean };
 
 export async function getMenuGames(): Promise<MenuGame[]> {
   const data = await publicApiGet<RawGame[]>("/games", {
@@ -36,5 +39,6 @@ export async function getMenuGames(): Promise<MenuGame[]> {
     slug: game.slug,
     name: game.name,
     image: backendAsset(game.imageUrl),
+    hot: game.isHot === true,
   }));
 }

@@ -18,6 +18,8 @@ type RawSummary = {
   imageUrl?: string | null;
   /** Escondido do site (2026-11-17). Ausente (API antiga) = visível. */
   isHidden?: boolean;
+  /** Em alta: fogo no menu (2026-12-16). Ausente (API antiga) = não. */
+  isHot?: boolean;
   _count?: { products?: number };
 };
 
@@ -35,6 +37,7 @@ export async function getBuilderGames(): Promise<BuilderGameSummary[]> {
     // sem `_count.products` em vez de com zero. Falsy, nunca `=== null`.
     productCount: row._count?.products ?? 0,
     isHidden: row.isHidden === true,
+    isHot: row.isHot === true,
   }));
 }
 

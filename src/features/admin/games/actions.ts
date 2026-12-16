@@ -207,6 +207,39 @@ export async function setGameHiddenAction(
   return { ok: true };
 }
 
+/**
+ * Fogo de "em alta" ao lado do nome nos menus de jogos (2026-12-16, Painel →
+ * Jogos). Só aparência: não muda a ordem nem o que está à venda.
+ */
+export async function setGameHotAction(
+  id: string,
+  hot: boolean,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const role = await getSessionRole();
+  if (!canAccess(role, "catalog")) {
+    return { ok: false, message: "Sua conta não tem permissão para destacar games." };
+  }
+  if (typeof id !== "string" || !GAME_ID.test(id) || typeof hot !== "boolean") {
+    return { ok: false, message: "Game inválido." };
+  }
+
+  const response = await apiPatch(`/admin/games/${encodeURIComponent(id)}/hot`, { hot });
+  if (!response.ok) {
+    return {
+      ok: false,
+      message:
+        response.status === 404
+          ? "Este game já não existe."
+          : "Não conseguimos salvar agora. Tente novamente em instantes.",
+    };
+  }
+
+  // Menu GAMES cacheado por etiqueta: sem isto o fogo levaria até uma hora.
+  updateTag(GAMES_MENU_TAG);
+  revalidatePath("/admin/jogos");
+  return { ok: true };
+}
+
 /** Teto da lista, igual ao do DTO do backend (jogos ativos). */
 const MAX_MENU_GAMES = 200;
 const GAME_ID = /^[A-Za-z0-9_-]{1,100}$/;

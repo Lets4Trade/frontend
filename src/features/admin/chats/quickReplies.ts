@@ -75,6 +75,34 @@ export function matchQuickReplies(replies: readonly QuickReply[], query: string)
     .map((entry) => entry.reply);
 }
 
+/** Sem acento e minúsculo: "Você" e "voce" são a mesma busca. */
+function fold(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Pesquisa da janela "Mensagens rápidas" (2026-12-16, pedido do usuário). Acha
+ * pelo atalho OU pelo texto, sem ligar para acento, maiúscula ou a "/" do
+ * começo; várias palavras = todas têm que aparecer, em qualquer ordem. Quem bate
+ * no atalho vem antes; no empate, a ordem da lista.
+ */
+export function searchQuickReplies(replies: readonly QuickReply[], search: string): QuickReply[] {
+  const words = fold(search).trim().replace(/^\/+/, "").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...replies];
+  const first: QuickReply[] = [];
+  const rest: QuickReply[] = [];
+  for (const reply of replies) {
+    const shortcut = fold(reply.shortcut);
+    const all = `${shortcut} ${fold(reply.body)}`;
+    if (!words.every((word) => all.includes(word))) continue;
+    (words.every((word) => shortcut.includes(word)) ? first : rest).push(reply);
+  }
+  return [...first, ...rest];
+}
+
 /** Troca o "/atalho" pelo texto; devolve o texto novo e onde fica o cursor. */
 export function applyQuickReply(text: string, token: SlashToken, body: string): { text: string; caret: number } {
   const next = text.slice(0, token.start) + body + text.slice(token.end);

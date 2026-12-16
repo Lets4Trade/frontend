@@ -2696,6 +2696,96 @@ gmp-place-autocomplete::part(prediction-item-secondary-text) {
   }
 }
 
+/* --------------------------------------------------------------------------
+   WhatsApp do cabeçalho (2026-12-16, pedido do usuário: "animação no ícone pra
+   fazer o usuário clicar"). Duas coisas no ÍCONE, o resto do botão parado:
+     1. onda verde saindo dele sem parar (1,8 s), como chamada tocando;
+     2. ele chacoalha como telefone a cada 2,7 s.
+   Para no hover/foco. Só `transform`/`opacity` (GPU), sem mexer no layout.
+   `prefers-reduced-motion`: ícone parado.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .wa-call-icon::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -1px;
+    border-radius: 999px;
+    background: #25d366;
+    pointer-events: none;
+    animation: wa-call-wave 1.8s ease-out infinite;
+  }
+
+  .wa-call-icon > svg {
+    animation: wa-call-ring 2.7s ease-in-out infinite;
+  }
+
+  .wa-call:hover .wa-call-icon::before,
+  .wa-call:focus-visible .wa-call-icon::before {
+    animation: none;
+    opacity: 0;
+  }
+
+  .wa-call:hover .wa-call-icon > svg,
+  .wa-call:focus-visible .wa-call-icon > svg {
+    animation: none;
+  }
+}
+
+/* Fogo de "em alta" no menu de jogos (2026-12-16): tremula pela base. */
+@media (prefers-reduced-motion: no-preference) {
+  .hot-flame > svg {
+    transform-origin: 50% 95%;
+    animation: hot-flame-flicker 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes hot-flame-flicker {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(0.95, 1.07) rotate(-2.5deg);
+  }
+  50% {
+    transform: scale(1.04, 0.95) rotate(1.5deg);
+  }
+  75% {
+    transform: scale(0.97, 1.05) rotate(2.5deg);
+  }
+}
+
+@keyframes wa-call-wave {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.8);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+@keyframes wa-call-ring {
+  0%,
+  40%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  5%,
+  15%,
+  25% {
+    transform: rotate(-16deg) scale(1.18);
+  }
+  10%,
+  20%,
+  30% {
+    transform: rotate(16deg) scale(1.18);
+  }
+}
+
 /*
  * Desenho fixo do Figma ENCOLHIDO para caber na tela (2026-11-02).
  *

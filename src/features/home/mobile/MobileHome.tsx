@@ -254,7 +254,7 @@ export function MobileVideo({ section }: { section: SectionView }) {
 export function MobileReviews({ section, items }: { section: SectionView; items: SectionItemView[] }) {
   const counter = section.footnote || "515 Reviews";
   return (
-    <section id="reviews-mobile" aria-labelledby="reviews-title-mobile" className="relative scroll-mt-[80px]">
+    <section id="reviews-mobile" aria-labelledby="reviews-title-mobile" className="relative scroll-mt-[110px]">
       <Divider />
 
       <Image

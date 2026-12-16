@@ -124,6 +124,8 @@ export type BuilderGameSummary = {
   productCount: number;
   /** Escondido do site (2026-11-17): continua aqui no painel. */
   isHidden: boolean;
+  /** Em alta (2026-12-16): fogo ao lado do nome nos menus de jogos. */
+  isHot: boolean;
 };
 
 /** Teto de banners por jogo (slider) — espelha o `MAX_BANNERS` do backend. */

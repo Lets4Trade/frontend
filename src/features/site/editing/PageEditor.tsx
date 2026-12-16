@@ -11,6 +11,7 @@ import {
   publishPageAction,
   removeVideoAction,
   reorderSectionItemsAction,
+  saveItemFieldsAction,
   saveVideoLinkAction,
   setSectionItemGameAction,
   uploadItemImageAction,
@@ -72,6 +73,9 @@ export type EditorBlock = {
 
 /** Largura real do desenho da loja — a mesma de `app/page.tsx`. */
 const PAGE_WIDTH = 1820;
+
+/** Artes do banner da home: a única lista daqui com link próprio por item. */
+const HERO_BANNER_LIST = "home:hero-banner";
 
 /** Chave de rascunho de item: `item|<sessao>|<id>|<campo>`. */
 const ITEM_PREFIX = "item|";
@@ -333,6 +337,7 @@ export function PageEditor({
         total: ids.length,
         rect: { top: rect.top / zoom, left: rect.left / zoom, width: rect.width / zoom },
         imageField,
+        href: element.dataset.editHref,
       });
     },
     [blocks, itemIdsOf, page],
@@ -375,6 +380,24 @@ export function PageEditor({
     }
     toastOk(done);
     router.refresh();
+  }
+
+  /** Link do banner: grava na hora. `false` mantém o painel aberto com o texto. */
+  async function saveBannerLink(href: string | null): Promise<boolean> {
+    if (!selection) return false;
+    const { sectionKey, id } = selection;
+    const result = await runAction<{ ok: boolean; message?: string }>(
+      () => saveItemFieldsAction({ sectionKey, id, fields: { href: href ?? "" } }),
+      { ok: false, message: ACTION_FAILED_MESSAGE },
+    );
+    if (!result.ok) {
+      toastError(result.message ?? "Não foi possível salvar o link.");
+      return false;
+    }
+    setSelection(null);
+    toastOk(href ? "Link do banner salvo." : "Banner sem link.");
+    router.refresh();
+    return true;
   }
 
   function moveItem(direction: -1 | 1) {
@@ -765,6 +788,7 @@ export function PageEditor({
               `Jogo do ${selection.itemLabel} trocado.`,
             )
           }
+          onSaveLink={selection.sectionKey === HERO_BANNER_LIST ? saveBannerLink : undefined}
           onAdd={addItem}
           onAskRemove={() => setConfirmingRemove(true)}
           onConfirmRemove={removeItem}

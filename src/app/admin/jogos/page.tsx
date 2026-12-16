@@ -4,6 +4,7 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/Button";
 import { AdminSearchBox } from "@/features/admin/AdminFilters";
 import { DeleteGameButton } from "@/features/admin/builder/DeleteGameButton";
+import { GameHotButton } from "@/features/admin/games/GameHotButton";
 import { GameMenuOrderButtons } from "@/features/admin/games/GameMenuOrderButtons";
 import { GameVisibilityButton } from "@/features/admin/games/GameVisibilityButton";
 import { getBuilderGames } from "@/features/admin/builder/list";
@@ -106,7 +107,7 @@ export default async function AdminGamesPage({
                     <th scope="col" className="w-[120px] px-[12px] py-[12px] text-right">
                       Produtos
                     </th>
-                    <th scope="col" className="w-[156px] py-[12px] pr-[18px] pl-[12px] text-right">
+                    <th scope="col" className="w-[200px] py-[12px] pr-[18px] pl-[12px] text-right">
                       <span className="sr-only">Ações</span>
                     </th>
                   </tr>
@@ -171,6 +172,7 @@ export default async function AdminGamesPage({
                         </td>
                         <td className="py-[10px] pr-[18px] pl-[12px]">
                           <div className="flex items-center justify-end gap-[8px]">
+                            <GameHotButton id={game.id} name={game.name} hot={game.isHot} />
                             <GameVisibilityButton id={game.id} name={game.name} hidden={game.isHidden} />
                             <Link
                               href={centralHref(game.id)}

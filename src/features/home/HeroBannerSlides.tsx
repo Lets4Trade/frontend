@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { BannerAnchor } from "@/components/ui/BannerAnchor";
 import { useState } from "react";
 import { editAdd, editItem } from "@/features/site/editing/attrs";
 import { useBannerAutoplay } from "@/features/game/useBannerAutoplay";
@@ -78,9 +79,18 @@ export function HeroBannerSlides({
           onMouseLeave={() => setPaused(false)}
         >
         {slides.map((item, index) => (
-          <Image
+          // `visibility` na CAIXA, e não na imagem: o link da arte escondida
+          // (2026-12-16) também não pode receber clique nem foco. E não
+          // desmontar: trocar de arte não deve custar um carregamento novo.
+          <div
             key={item.id}
+            className="absolute inset-0"
+            style={{ visibility: index === current ? "visible" : "hidden" }}
+          >
+          <BannerAnchor href={item.href} label={`Banner ${index + 1}`} className="absolute inset-0 rounded-[30px]">
+          <Image
             {...editItem("home:hero-banner", item.id, "image")}
+            data-edit-href={item.href}
             src={item.image ?? fallbackImage}
             alt=""
             width={859}
@@ -90,14 +100,10 @@ export function HeroBannerSlides({
             // só aparecem depois de um clique.
             priority={index === 0}
             className="absolute top-0 left-0 overflow-hidden rounded-[30px] object-cover"
-            style={{
-              width: HERO_BANNER_WIDTH,
-              height: HERO_UPLOAD_HEIGHT,
-              // `visibility` e não desmontar: trocar de arte não deve custar um
-              // carregamento novo a cada clique.
-              visibility: index === current ? "visible" : "hidden",
-            }}
+            style={{ width: HERO_BANNER_WIDTH, height: HERO_UPLOAD_HEIGHT }}
           />
+          </BannerAnchor>
+          </div>
         ))}
         </div>
       )}
