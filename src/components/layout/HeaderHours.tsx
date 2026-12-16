@@ -116,8 +116,8 @@ export function HeaderHoursStrip({
       // Colada na linha da logo (2026-12-16, pedido do usuário): sem divisória e
       // com 6px até os botões (eram 15 com a divisória).
       className={cn(
-        "relative -mt-[3px] flex items-center justify-center px-[16px] pb-[6px] md:hidden",
-        whatsappHref && "gap-[8px] max-[385px]:gap-[6px] max-[385px]:px-[12px]",
+        "relative -mt-[3px] flex items-center pb-[6px] md:hidden",
+        whatsappHref ? "justify-end pr-[25px]" : "justify-center px-[16px]",
       )}
       data-admin-section="layout:horario"
     >
@@ -125,7 +125,7 @@ export function HeaderHoursStrip({
         <div
           className={cn(
             "flex min-w-0 flex-wrap items-center justify-center gap-y-[2px] text-center",
-            whatsappHref ? "gap-x-[6px]" : "gap-x-[8px]",
+            whatsappHref ? "flex-1 gap-x-[6px]" : "gap-x-[8px]",
           )}
         >
           <span className="font-poppins text-[9px] leading-[14px] font-bold tracking-[0.08em] text-brand-orange uppercase">
@@ -136,7 +136,7 @@ export function HeaderHoursStrip({
               key={line.days}
               className={cn(
                 "font-poppins text-[11px] leading-[14px] font-bold whitespace-nowrap text-white",
-                whatsappHref && "max-[385px]:text-[10px]",
+                whatsappHref && "max-[385px]:text-[10px] max-[340px]:text-[9px]",
               )}
             >
               <span className="font-bold">{line.days}</span> {line.hours}
@@ -145,14 +145,21 @@ export function HeaderHoursStrip({
         </div>
       ) : null}
       {whatsappHref ? (
-        <WhatsAppCall
-          href={whatsappHref}
-          // `after`: área de toque maior que a pílula de 22px. Em cima só 3px:
-          // carrinho e menu ficam logo acima e não podem perder toque.
-          className="relative flex h-[22px] shrink-0 gap-[5px] px-[9px] text-[10px] after:absolute after:-top-[3px] after:-bottom-[6px] after:inset-x-0 max-[358px]:gap-0 max-[358px]:px-[7px]"
-        >
-          <span className="max-[358px]:hidden">WHATSAPP</span>
-        </WhatsAppCall>
+        // Mesmo eixo do carrinho + menu logo acima (2026-12-16, pedido do
+        // usuário): 78px = os dois botões de 34px e o vão, com os mesmos 25px
+        // da borda. A pílula com texto tem 96px e
+        // passa 9px de cada lado: o `ml` guarda esse pedaço do horário;
+        // só com o ícone (30px) sobra lado, e o horário usa 16px dele.
+        <div className="flex w-[78px] shrink-0 justify-center max-[358px]:-ml-[16px] min-[359px]:ml-[9px]">
+          <WhatsAppCall
+            href={whatsappHref}
+            // `after`: área de toque maior que a pílula de 22px. Em cima só 3px:
+            // carrinho e menu ficam logo acima e não podem perder toque.
+            className="relative flex h-[22px] shrink-0 gap-[5px] px-[9px] text-[10px] after:absolute after:-top-[3px] after:-bottom-[6px] after:inset-x-0 max-[358px]:gap-0 max-[358px]:px-[7px]"
+          >
+            <span className="max-[358px]:hidden">WHATSAPP</span>
+          </WhatsAppCall>
+        </div>
       ) : null}
     </div>
   );
