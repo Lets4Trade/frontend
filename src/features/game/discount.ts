@@ -12,27 +12,29 @@ export const MAX_DISCOUNT_PERCENT = 90;
  * ESPELHO de `backend/src/app/products/product-discount.ts`. Preço com desconto, em centavos. Nunca chega a zero (pedido de R$ 0 não tem
  * como ser cobrado).
  *
- * Preço cheio em centavo inteiro → arredonda para o centavo mais próximo, como
- * sempre foi (o card mostra "R$ 9,49", não "R$ 9,4905"). Preço com fração de
- * centavo (2026-11-09, até 4 casas em reais) → mantém essa precisão: arredondar
- * R$ 0,035 para o centavo apagaria o próprio motivo da fração.
+ * A unidade SEMPRE guarda a fração de centavo (até centésimos); quem arredonda
+ * é o TOTAL da linha, uma vez só e para baixo (`lineTotalCents`). Arredondar a
+ * unidade multiplicava o erro pela quantidade (2026-12-16, relato do usuário):
+ * Orbe a R$ 2,10 com 3% é R$ 2,037; virando R$ 2,04, 50 unidades saíam por
+ * R$ 102,00 em vez de R$ 101,85. Abaixo de R$ 1 já era assim desde 2026-12-07
+ * (R$ 0,19 com 2% não descontava nada).
  *
- * Preço cheio ABAIXO de R$ 1 (2026-12-07, Orbe Divino a R$ 0,19 com 2% não
- * descontava nada): o desconto de um centavo barato é fração de centavo
- * (0,19 × 2% = 0,0038), e arredondar a unidade para o centavo apagava o
- * desconto inteiro — 269 unidades saíam pelo preço cheio. Ali vale a mesma
- * precisão da fração (o total do pedido arredonda para baixo no fim).
+ * O mínimo é 1 centavo: uma unidade não pode custar R$ 0,00.
  */
 export function discountedCents(listCents: number, percent: number): number {
   if (!(percent > 0)) return listCents;
-  if (Number.isInteger(listCents)) {
-    if (listCents >= 100) return Math.max(1, Math.round((listCents * (100 - percent)) / 100));
-    // Abaixo de R$ 1: centavos × (100 − %) já é inteiro em centésimos de centavo.
-    // Nunca abaixo de 1 centavo (uma unidade não pode custar R$ 0,00).
-    return Math.max(1, (listCents * (100 - percent)) / 100);
-  }
+  // Em centésimos de centavo (inteiros), para nunca multiplicar float.
   const points = Math.round(listCents * 100);
-  return Math.max(1, Math.round((points * (100 - percent)) / 100)) / 100;
+  return Math.max(100, Math.round((points * (100 - percent)) / 100)) / 100;
+}
+
+/**
+ * Uma unidade COM desconto, para mostrar: a partir de R$ 1 corta a fração, que
+ * é o que ela custa no checkout ("R$ 9,49", não "R$ 9,4905"). Abaixo de R$ 1 a
+ * fração aparece ("R$ 0,1862"). Só para tela; o carrinho guarda o valor exato.
+ */
+export function shownUnitCents(cents: number): number {
+  return cents >= 100 ? Math.floor(cents) : cents;
 }
 
 /** Percentual válido vindo da API (inteiro de 1 a 90) ou `undefined`. */

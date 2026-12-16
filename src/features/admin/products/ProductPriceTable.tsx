@@ -1483,7 +1483,7 @@ export function ProductPriceTable({
             {salePreview !== null ? (
               <span
                 className="mt-[2px] block text-right text-[10px] whitespace-nowrap text-brand-fg-subtle"
-                title="O que o cliente paga com o desconto"
+                title="O que o cliente paga por unidade com o desconto (o total é arredondado para baixo no centavo)"
               >
                 {brl.format(salePreview / 100)}
               </span>

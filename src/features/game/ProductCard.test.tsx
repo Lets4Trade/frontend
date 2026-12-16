@@ -116,6 +116,28 @@ describe("ProductCard", () => {
     expect(norm(container.querySelector("s")?.nextElementSibling?.textContent)).toBe("por R$ 57,00");
   });
 
+  it("o desconto do total é exato: 50 × R$ 2,10 com 3% = R$ 101,85 (2026-12-16)", () => {
+    const { container, rerender } = render(
+      <ProductCard
+        product={{ ...product, priceCents: 203.7, listPriceCents: 210, discountPercent: 3, minUnits: 50 }}
+        context={context}
+      />,
+    );
+    const norm = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
+    expect(norm(container.querySelector("s")?.textContent)).toBe("De R$ 105,00");
+    expect(norm(container.querySelector("s")?.nextElementSibling?.textContent)).toBe("por R$ 101,85");
+
+    // Uma unidade só: em centavos, como é cobrada.
+    rerender(
+      <ProductCard
+        key="one"
+        product={{ ...product, priceCents: 949.05, listPriceCents: 999, discountPercent: 5 }}
+        context={context}
+      />,
+    );
+    expect(norm(container.querySelector("s")?.nextElementSibling?.textContent)).toBe("por R$ 9,49");
+  });
+
   it("sem preço cheio maior (dado antigo), só o selo — nada riscado", () => {
     const { container } = render(
       <ProductCard product={{ ...product, priceCents: 1425, discountPercent: 5 }} context={context} />,

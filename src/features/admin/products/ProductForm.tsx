@@ -47,7 +47,7 @@ import { EyeIcon } from "./ProductPriceTable";
 import { ProductCardShell } from "@/features/game/ProductCardShell";
 import { DiscountBadge, LabelBadge } from "@/features/game/DiscountBadge";
 import { DiscountedPrice, PriceHighlight } from "@/features/game/DiscountedPrice";
-import { MAX_DISCOUNT_PERCENT, discountedCents } from "@/features/game/discount";
+import { MAX_DISCOUNT_PERCENT, discountedCents, shownUnitCents } from "@/features/game/discount";
 import type { ProductPrefill } from "./links";
 import type { ProductNeighbor, ProductNeighbors } from "./neighbors";
 import { categorySelectOptions } from "./categoryOptions";
@@ -1081,7 +1081,7 @@ export function ProductForm({
                 />
                 <p className="mt-[6px] pl-[25px] font-helvetica text-[12px] text-brand-fg-subtle">
                   {previewDiscount > 0
-                    ? `O cliente paga ${formatPrice(discountedCents(priceCents, previewDiscount))} (de ${formatPrice(priceCents)}) e vê o selo -${previewDiscount}% e o preço cheio riscado no card.`
+                    ? `O cliente paga ${formatPrice(discountedCents(priceCents, previewDiscount))} por unidade (de ${formatPrice(priceCents)}; o total é arredondado para baixo no centavo) e vê o selo -${previewDiscount}% e o preço cheio riscado no card.`
                     : "Vazio ou 0 = sem desconto. Com desconto, o card mostra o selo no canto."}
                 </p>
               </div>
@@ -1268,7 +1268,7 @@ export function ProductForm({
                       ) : previewDiscount > 0 && discountedCents(priceCents, previewDiscount) < priceCents ? (
                         <DiscountedPrice
                           listLabel={formatPrice(priceCents)}
-                          priceLabel={formatPrice(discountedCents(priceCents, previewDiscount))}
+                          priceLabel={formatPrice(shownUnitCents(discountedCents(priceCents, previewDiscount)))}
                         />
                       ) : (
                         <PriceHighlight>{formatPrice(priceCents)}</PriceHighlight>

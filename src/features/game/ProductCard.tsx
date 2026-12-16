@@ -14,6 +14,7 @@ import { ConsultButton, consultHref, consultMessage, ConsultPrice } from "./cons
 import { ProductCardShell } from "./ProductCardShell";
 import type { GameProduct } from "./types";
 import { lineTotalCents } from "@/features/pricing/quote";
+import { shownUnitCents } from "./discount";
 
 /**
  * O que o carrinho precisa saber e o produto sozinho não diz: em que jogo ele
@@ -159,7 +160,7 @@ export function ProductCard({
         hasDiscount ? (
           <DiscountedPrice
             listLabel={formatPrice(shownCents(product.listPriceCents!, quantity))}
-            priceLabel={formatPrice(shownCents(product.priceCents, quantity))}
+            priceLabel={formatPrice(quantity > 1 ? shownCents(product.priceCents, quantity) : shownUnitCents(product.priceCents))}
           />
         ) : quantity > 1 ? (
           <span title={`${quantity.toLocaleString("pt-BR")} × ${formatPrice(product.priceCents)}`}>
@@ -188,7 +189,7 @@ export function ProductCard({
                 percent={product.discountPercent}
                 title={
                   product.listPriceCents
-                    ? `De ${formatPrice(product.listPriceCents)} por ${formatPrice(product.priceCents)}`
+                    ? `De ${formatPrice(product.listPriceCents)} por ${formatPrice(shownUnitCents(product.priceCents))}`
                     : undefined
                 }
               />
