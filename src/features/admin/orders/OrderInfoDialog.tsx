@@ -185,7 +185,7 @@ function ItemCard({ item, currency }: { item: AdminOrderItem; currency: string }
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-[12px]">
-          <p className="min-w-0 truncate font-poppins text-[15px] font-bold text-white" title={item.productName}>
+          <p className="min-w-0 break-words [overflow-wrap:anywhere] font-poppins text-[15px] font-bold text-white">
             {item.productName}
           </p>
           <span className="shrink-0 font-poppins text-[14px] text-white">{formatMoney(item.totalPrice, currency)}</span>
@@ -200,7 +200,7 @@ function ItemCard({ item, currency }: { item: AdminOrderItem; currency: string }
           <ul className="mt-[8px] flex flex-col gap-[2px]">
             {details.lines.map((line) => (
               <li key={line.label} className="flex justify-between gap-[12px] font-poppins text-[12px] text-white/70">
-                <span className="truncate">{line.label}</span>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">{line.label}</span>
                 <span className="shrink-0">{line.price}</span>
               </li>
             ))}

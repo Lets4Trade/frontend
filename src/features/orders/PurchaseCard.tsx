@@ -147,14 +147,14 @@ function ItemRow({ item }: { item: OrderItem }) {
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate font-poppins text-[15px] leading-[20px] font-semibold text-white" title={item.productName}>
+        <p className="break-words [overflow-wrap:anywhere] font-poppins text-[15px] leading-[20px] font-semibold text-white">
           {item.productName}
         </p>
-        <p className="mt-[2px] truncate font-helvetica text-[12px] text-brand-fg-subtle" title={detail}>
+        <p className="mt-[2px] break-words [overflow-wrap:anywhere] font-helvetica text-[12px] text-brand-fg-subtle">
           {detail}
         </p>
         {item.gift ? (
-          <p className="mt-[2px] truncate font-helvetica text-[12px] font-bold text-[#4ade80]">+ Brinde: {item.gift.text}</p>
+          <p className="mt-[2px] break-words [overflow-wrap:anywhere] font-helvetica text-[12px] font-bold text-[#4ade80]">+ Brinde: {item.gift.text}</p>
         ) : null}
       </div>
 

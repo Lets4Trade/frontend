@@ -61,7 +61,7 @@ export function CartRow({ item }: { item: CartItem }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start gap-[8px]">
-          <h3 className="line-clamp-2 min-w-0 flex-1 font-poppins text-[15px] leading-[20px] font-semibold text-white">
+          <h3 className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] font-poppins text-[15px] leading-[20px] font-semibold text-white">
             {item.name}
           </h3>
           <button
@@ -76,12 +76,14 @@ export function CartRow({ item }: { item: CartItem }) {
 
         <p className="mt-[2px] truncate font-helvetica text-[12px] text-brand-fg-subtle">{item.platform}</p>
         {item.summary ? (
-          <p className="truncate font-helvetica text-[12px] text-brand-fg-muted" title={item.summary}>
+          // Nome completo do serviço com os adicionais (2026-12-21, pedido do
+          // usuário: o "…" escondia a escolha). Quebra a linha em vez de cortar.
+          <p className="break-words [overflow-wrap:anywhere] font-helvetica text-[12px] text-brand-fg-muted">
             {item.summary}
           </p>
         ) : null}
         {orderLines.map((line) => (
-          <p key={line.label} className="truncate font-helvetica text-[12px] text-brand-fg-muted" title={line.label}>
+          <p key={line.label} className="break-words [overflow-wrap:anywhere] font-helvetica text-[12px] text-brand-fg-muted">
             + {line.label}: {formatCents(line.cents)}
           </p>
         ))}

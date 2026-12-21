@@ -121,7 +121,7 @@ function SaleCard({ sale, canOpenUsers }: { sale: SaleAlert; canOpenUsers: boole
         · {sale.method ? METHOD_LABEL[sale.method] : "—"}
       </p>
       {first ? (
-        <p className="mt-[8px] truncate font-helvetica text-[13px] text-white">
+        <p className="mt-[8px] break-words [overflow-wrap:anywhere] font-helvetica text-[13px] text-white">
           {first.name}
           {first.game ? <span className="text-brand-fg-subtle"> ({first.game})</span> : null}
           {more > 0 ? <span className="text-brand-fg-subtle"> + {more} item(ns)</span> : null}

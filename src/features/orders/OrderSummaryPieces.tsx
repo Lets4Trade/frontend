@@ -136,7 +136,7 @@ export function ServiceDetailsBlock({
     <dl aria-label="Detalhes do serviço" className="-mt-[4px] flex flex-col gap-[2px] pb-[10px] pl-[12px]">
       {lines.map((line, index) => (
         <div key={`${index}-${line.label}`} className="flex items-baseline justify-between gap-[15px]">
-          <dt className="min-w-0 truncate font-helvetica text-[13px] text-white/55">{line.label}</dt>
+          <dt className="min-w-0 break-words [overflow-wrap:anywhere] font-helvetica text-[13px] text-white/55">{line.label}</dt>
           <dd className="shrink-0 font-poppins text-[13px] text-white/75 tabular-nums">{line.price}</dd>
         </div>
       ))}
