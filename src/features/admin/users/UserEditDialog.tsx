@@ -2,9 +2,10 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextField } from "@/components/ui/TextField";
 import { cn } from "@/lib/cn";
@@ -196,12 +197,25 @@ export function UserEditDialog({
             "shadow-[0_24px_60px_rgba(0,0,0,0.6)]",
           )}
         >
-          <Dialog.Title className="font-helvetica text-[25px] leading-[24px] font-bold tracking-[0.25px] text-white">
-            {user.name}
-          </Dialog.Title>
-          <Dialog.Description className="mt-[10px] font-helvetica text-[15px] text-brand-placeholder">
-            Editar cadastro, cargo e status da conta.
-          </Dialog.Description>
+          <div className="flex flex-wrap items-start justify-between gap-[16px]">
+            <div className="min-w-0">
+              <Dialog.Title className="font-helvetica text-[25px] leading-[24px] font-bold tracking-[0.25px] text-white">
+                {user.name}
+              </Dialog.Title>
+              <Dialog.Description className="mt-[10px] font-helvetica text-[15px] text-brand-placeholder">
+                Editar cadastro, cargo e status da conta.
+              </Dialog.Description>
+            </div>
+            {/* Histórico de pedidos (2026-12-21, pedido do usuário): todos os
+                pedidos da conta em "Vendas e pedidos", filtrados pelo id —
+                inclusive pendentes e cancelados. */}
+            <Link
+              href={`/admin/pedidos?cliente=${encodeURIComponent(user.id)}`}
+              className={cn(buttonVariants({ variant: "outline" }), "h-[44px] shrink-0 px-[20px] text-[14px]")}
+            >
+              VER HISTÓRICO DE PEDIDOS ({user.orderCount})
+            </Link>
+          </div>
 
           {loadError ? (
             <p role="alert" className="mt-[24px] font-helvetica text-[15px] text-red-9">

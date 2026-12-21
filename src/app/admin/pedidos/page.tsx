@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Pagination } from "@/components/ui/Pagination";
 import { AdminSearchBox, FilterMenu } from "@/features/admin/AdminFilters";
 import {
@@ -108,7 +109,11 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
 
   // A `key` muda a cada filtro novo para o `<details>` remontar fechado — a
   // navegação do Next é suave e preservaria o `open` por cima do resultado.
-  const filterKey = `${query.status}-${query.assignee}-${query.sort}-${query.search}-${query.page}`;
+  const filterKey = `${query.status}-${query.assignee}-${query.customer}-${query.sort}-${query.search}-${query.page}`;
+
+  // Histórico de um cliente (2026-12-21): o nome vem dos próprios pedidos —
+  // nenhuma leitura a mais, e a URL só carrega o id.
+  const customerName = query.customer ? (page.items[0]?.customerName || "este cliente") : "";
 
   return (
     <div className={`${ADMIN_SHELL} pb-[100px]`}>
@@ -167,6 +172,22 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
           Pedidos ({page.total})
         </h2>
 
+        {query.customer ? (
+          <div className="mb-[16px] flex flex-wrap items-center gap-[10px] px-[4px] md:mb-[24px] md:px-0">
+            <p className="font-poppins text-[14px] text-brand-fg-muted">
+              Histórico de pedidos de <strong className="font-semibold text-white">{customerName}</strong>
+              {page.total === 0 ? " · nenhum pedido ainda" : ""}
+            </p>
+            <Link
+              href={buildHref(query, { customer: "" })}
+              className="inline-flex h-[30px] items-center gap-[6px] rounded-full border border-brand-orange px-[12px] font-poppins text-[12px] font-semibold text-white transition-colors hover:bg-brand-orange/15 focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:outline-none"
+            >
+              Ver todos os pedidos
+              <span aria-hidden>×</span>
+            </Link>
+          </div>
+        ) : null}
+
         <OrdersTable
           orders={page.items}
           attendants={attendants}
@@ -197,11 +218,13 @@ export default async function AdminOrdersPage({ searchParams }: PageProps) {
 function hiddenFields(query: {
   status: string;
   assignee: string;
+  customer: string;
   sort: string;
 }): Record<string, string> {
   const fields: Record<string, string> = {};
   if (query.status) fields[PARAM.status] = query.status;
   if (query.assignee) fields[PARAM.assignee] = query.assignee;
+  if (query.customer) fields[PARAM.customer] = query.customer;
   if (query.sort && query.sort !== "recente") fields[PARAM.sort] = query.sort;
   return fields;
 }

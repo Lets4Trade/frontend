@@ -21,6 +21,8 @@ export const PARAM = {
   search: "busca",
   status: "situacao",
   assignee: "atendente",
+  /** Id do cliente: o histórico dele (botão na ficha em Usuários, 2026-12-21). */
+  customer: "cliente",
   sort: "ordem",
   page: "pagina",
 } as const;
@@ -34,6 +36,7 @@ export type OrdersQuery = {
   search: string;
   status: string;
   assignee: string;
+  customer: string;
   sort: string;
   page: number;
 };
@@ -67,6 +70,8 @@ export function parseOrdersQuery(
     search: (first(params[PARAM.search]) ?? "").slice(0, 80),
     status: statuses.includes(rawStatus) ? rawStatus : "",
     assignee: (first(params[PARAM.assignee]) ?? "").slice(0, 100),
+    // Id do banco (cuid): só letras, números, "_" e "-". Outra coisa = sem filtro.
+    customer: /^[\w-]{1,100}$/.test(first(params[PARAM.customer]) ?? "") ? (first(params[PARAM.customer]) as string) : "",
     sort: SORTS.some((option) => option.value === rawSort) ? rawSort : "recente",
     page: Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1,
   };
@@ -87,6 +92,7 @@ export function buildHref(query: OrdersQuery, patch: Partial<OrdersQuery>): stri
   if (next.search) search.set(PARAM.search, next.search);
   if (next.status) search.set(PARAM.status, next.status);
   if (next.assignee) search.set(PARAM.assignee, next.assignee);
+  if (next.customer) search.set(PARAM.customer, next.customer);
   // "recente" é o padrão do backend; omiti-lo mantém a URL limpa.
   if (next.sort && next.sort !== "recente") search.set(PARAM.sort, next.sort);
   if (next.page > 1) search.set(PARAM.page, String(next.page));
@@ -101,6 +107,7 @@ export async function getAdminOrders(query: OrdersQuery): Promise<AdminOrderPage
   if (query.search) params.set("search", query.search);
   if (query.status) params.set("status", query.status);
   if (query.assignee) params.set("assignee", query.assignee);
+  if (query.customer) params.set("customer", query.customer);
   if (query.sort) params.set("sort", query.sort);
   if (query.page > 1) params.set("page", String(query.page));
 
