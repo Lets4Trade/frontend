@@ -283,9 +283,9 @@ function Paid({ payment, userData }: { payment: PaymentView; userData: PurchaseU
           <li key={order.reference}>
             <Link
               href={customerOrderChatHref(order.reference)}
-              className="brand-ring flex h-[50px] items-center justify-between rounded-full bg-[image:var(--brand-surface-fill)] px-[25px] font-poppins text-[15px] text-white transition-opacity hover:opacity-90"
+              className="brand-ring flex min-h-[50px] items-center justify-between rounded-[25px] bg-[image:var(--brand-surface-fill)] px-[25px] py-[12px] font-poppins text-[15px] leading-[20px] text-white transition-opacity hover:opacity-90"
             >
-              <span className="truncate">{order.label}</span>
+              <span className="min-w-0 break-words [overflow-wrap:anywhere]">{order.label}</span>
               <span className="ml-[15px] shrink-0 font-bold">{order.reference}</span>
             </Link>
           </li>
@@ -312,6 +312,7 @@ function Pix({
   onSimulate: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const now = useNow();
   const qr = payment.pix?.qrBase64 && BASE64.test(payment.pix.qrBase64) ? payment.pix.qrBase64 : null;
   const code = payment.pix?.code ?? "";
 
@@ -323,6 +324,21 @@ function Pix({
     } catch {
       // Sem permissão de área de transferência: o campo continua selecionável.
     }
+  }
+
+  // Prazo encerrado, pagamento ainda pendente (2026-12-17): o QR já venceu na
+  // Cielo, mas o backend espera até 10 min a confirmação de quem pagou no fim
+  // (`PIX_CONFIRMATION_GRACE_MINUTES`). Mostrar o código vencido levaria o
+  // cliente a tentar pagar de novo e receber erro no banco. A tela continua
+  // consultando e troca sozinha para "pago" ou "prazo acabou".
+  if (now !== null && new Date(payment.expiresAt).getTime() <= now) {
+    return (
+      <Notice title="Aguardando a confirmação do banco">
+        O prazo para pagar este código acabou. Se você já pagou, aguarde: a
+        confirmação pode levar alguns minutos e aparece aqui sozinha. Não pague
+        este código de novo.
+      </Notice>
+    );
   }
 
   return (
