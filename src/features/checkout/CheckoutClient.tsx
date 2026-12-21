@@ -348,10 +348,12 @@ export function CheckoutClient({
     // Serviço leva a ESCOLHA (o backend refaz o `quote` com ela) e as
     // unidades da linha — mais de 1 só vale no preço fixo (2026-11-11), e quem
     // confere é o backend.
+    // `lineId` (2026-12-21): paga, a linha sai do carrinho da conta em todos
+    // os aparelhos.
     const lines: CheckoutLine[] = items.map((item) =>
       item.selection
-        ? { productId: item.productId, units: item.quantity, selection: item.selection }
-        : { productId: item.productId, units: item.quantity },
+        ? { productId: item.productId, units: item.quantity, selection: item.selection, lineId: item.id }
+        : { productId: item.productId, units: item.quantity, lineId: item.id },
     );
 
     /**

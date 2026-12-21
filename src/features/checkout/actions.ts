@@ -40,6 +40,11 @@ export type CheckoutLine = {
    * (2026-11-11); quem decide é o backend, que conhece a regra do produto.
    */
   selection?: Selection;
+  /**
+   * Id da linha no carrinho (2026-12-21). Fica na cobrança: paga, a linha sai
+   * do carrinho da conta em todos os aparelhos. Não muda preço nem pedido.
+   */
+  lineId?: string;
 };
 
 export type CheckoutResult =
@@ -73,7 +78,12 @@ const MAX_UNITS = MAX_QUANTITY;
  */
 const MAX_ID_LENGTH = 100;
 
-type CleanLine = { productId: string; units: number; selection?: Selection };
+type CleanLine = { productId: string; units: number; selection?: Selection; lineId?: string };
+
+/** O mesmo teto do `lineId` no `CreateOrderItemDto`. Fora dele, só não vai. */
+function cleanLineId(value: unknown): { lineId?: string } {
+  return typeof value === "string" && value.length > 0 && value.length <= 300 ? { lineId: value } : {};
+}
 
 /**
  * As linhas que podem ir ao backend, ou o motivo de não irem. Server action é
@@ -110,11 +120,11 @@ function cleanLines(lines: CheckoutLine[]): { ok: true; items: CleanLine[] } | {
     if (line.selection !== undefined && line.selection !== null) {
       const parsed = selectionSchema.safeParse(line.selection);
       if (!parsed.success) return { ok: false, reason: "invalid" };
-      items.push({ productId, units, selection: parsed.data });
+      items.push({ productId, units, selection: parsed.data, ...cleanLineId(line.lineId) });
       continue;
     }
 
-    items.push({ productId, units });
+    items.push({ productId, units, ...cleanLineId(line.lineId) });
   }
   return { ok: true, items };
 }
@@ -144,21 +154,31 @@ export async function checkoutAction(
   // (2026-11-23): o brinde é por servidor e entregue onde a compra foi feita.
   // O parâmetro fica só para não mudar a posição de `couponCode` e `notes`.
 
-  const result = await apiPost<{
-    payment: { id: string; amountCents: number; status: string; expiresAt: string };
-    references: string[];
-    count: number;
-    coinsSpent?: number;
-    discountCents?: number;
-  }>("/orders", {
-    items,
-    coins: requestedCoins,
-    // Cupom (2026-10-12): só o código; valor e alcance são do backend.
-    ...(COUPON_CODE_PATTERN.test(normalizeCouponCode(couponCode)) ? { couponCode: normalizeCouponCode(couponCode) } : {}),
-    // "Informações adicionais" (2026-11-23): existiam na tela e nunca eram
-    // enviadas. Texto puro, mesmo teto do backend (500).
-    ...(cleanNotes(notes) ? { notes: cleanNotes(notes) } : {}),
-  });
+  const send = (lines: CleanLine[]) =>
+    apiPost<{
+      payment: { id: string; amountCents: number; status: string; expiresAt: string };
+      references: string[];
+      count: number;
+      coinsSpent?: number;
+      discountCents?: number;
+    }>("/orders", {
+      items: lines,
+      coins: requestedCoins,
+      // Cupom (2026-10-12): só o código; valor e alcance são do backend.
+      ...(COUPON_CODE_PATTERN.test(normalizeCouponCode(couponCode)) ? { couponCode: normalizeCouponCode(couponCode) } : {}),
+      // "Informações adicionais" (2026-11-23): existiam na tela e nunca eram
+      // enviadas. Texto puro, mesmo teto do backend (500).
+      ...(cleanNotes(notes) ? { notes: cleanNotes(notes) } : {}),
+    });
+
+  let result = await send(items);
+  // Backend anterior ao `lineId` (2026-12-21) recusa o campo desconhecido com
+  // o genérico "Validation failed". Durante o deploy o front pode chegar
+  // antes: tenta UMA vez sem ele — o pedido é o mesmo, só a linha não sai
+  // sozinha do carrinho da conta. Outro erro de validação falha de novo igual.
+  if (!result.ok && result.status === 400 && result.message === "Validation failed" && items.some((line) => line.lineId)) {
+    result = await send(items.map(withoutLineId));
+  }
 
   if (!result.ok) {
     if (result.reason === "unauthenticated") {
@@ -192,6 +212,12 @@ export async function checkoutAction(
     coinsSpent: result.data.coinsSpent ?? 0,
     discountCents: result.data.discountCents ?? 0,
   };
+}
+
+function withoutLineId(line: CleanLine): CleanLine {
+  const copy = { ...line };
+  delete copy.lineId;
+  return copy;
 }
 
 // ─────────────────────────────── cupom ──────────────────────────────────────
@@ -237,7 +263,7 @@ export async function previewCouponAction(code: string, lines: CheckoutLine[]): 
     allowCoins?: boolean;
     rewardsOnDiscounted?: boolean;
     eligibleProductIds?: string[];
-  }>("/orders/coupon-preview", { code: normalized, items: cleaned.items });
+  }>("/orders/coupon-preview", { code: normalized, items: cleaned.items.map(withoutLineId) });
 
   if (!result.ok) {
     if (result.reason === "unauthenticated") return { ok: false, reason: "unauthenticated" };

@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Manrope, DM_Sans } from "next/font/google";
 import localFont from "next/font/local";
 import { PageViewTracker } from "@/features/admin/PageViewTracker";
+import { AccountCartSync } from "@/features/cart/accountCartSync";
 import { CookieConsent } from "@/features/consent/CookieConsent";
 import { GoogleTag } from "@/features/consent/GoogleTag";
 import { getContacts } from "@/features/site/contacts";
@@ -199,6 +200,8 @@ export default async function RootLayout({
             lembrar. O painel tem o seu, declarando `surface="admin"`; quem
             decide a categoria é o backend, pela sessão. */}
         <PageViewTracker surface="store" />
+        {/* Carrinho da conta (2026-12-21): o mesmo no celular e no PC. */}
+        <AccountCartSync />
         {children}
         {/* Contato flutuante em toda a loja; ele mesmo some no checkout e no
             painel. Ver `features/support/ContactBubble.tsx`. */}

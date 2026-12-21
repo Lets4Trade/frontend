@@ -42,6 +42,35 @@ describe("checkoutAction", () => {
     });
   });
 
+  it("manda o id da linha do carrinho (2026-12-21); id absurdo só não vai", async () => {
+    await checkoutAction([
+      { productId: "a", units: 2, lineId: "a::Global" },
+      { productId: "b", units: 1, lineId: "x".repeat(301) },
+    ]);
+    expect(apiPost.mock.calls[0][1].items).toEqual([
+      { productId: "a", units: 2, lineId: "a::Global" },
+      { productId: "b", units: 1 },
+    ]);
+  });
+
+  it("backend antigo recusa o lineId: tenta uma vez sem ele", async () => {
+    apiPost.mockReset();
+    apiPost
+      .mockResolvedValueOnce({ ok: false, reason: "error", status: 400, message: "Validation failed" })
+      .mockResolvedValueOnce(ok);
+    const result = await checkoutAction([{ productId: "a", units: 1, lineId: "a::Global" }]);
+    expect(result.ok).toBe(true);
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(apiPost.mock.calls[1][1].items).toEqual([{ productId: "a", units: 1 }]);
+  });
+
+  it("sem lineId, erro de validação não repete", async () => {
+    apiPost.mockReset();
+    apiPost.mockResolvedValue({ ok: false, reason: "error", status: 400, message: "Validation failed" });
+    expect((await checkoutAction([{ productId: "a", units: 1 }])).ok).toBe(false);
+    expect(apiPost).toHaveBeenCalledTimes(1);
+  });
+
   it("brinde: a escolha antiga de onde receber NÃO vai mais (por servidor, 2026-11-23)", async () => {
     await checkoutAction([{ productId: "a", units: 1 }, { productId: "b", units: 1 }], 0, ["b", "fora", 7 as never]);
     expect(apiPost).toHaveBeenCalledWith("/orders", {
