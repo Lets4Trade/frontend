@@ -8,6 +8,7 @@ import { StaffAvatar } from "./StaffAvatar";
 import { startsStaffRun, type ChatMessage, type ConversationSummary } from "./types";
 import { keepComposerFocus, restoreDraft, useComposerFocus } from "./useComposerFocus";
 import { useConversation } from "./useConversation";
+import { MessageText } from "./MessageText";
 
 /**
  * Uma conversa dentro do popup de contato.
@@ -231,7 +232,7 @@ function ThreadBubble({
           <p
             className={`font-poppins text-[14px] leading-[20px] break-words whitespace-pre-wrap text-white ${imageSrc ? "mt-[6px]" : ""}`}
           >
-            {message.body}
+            <MessageText text={message.body} />
           </p>
         ) : null}
         <p className="mt-[2px] text-right font-helvetica text-[10px] text-white/50">{message.at}</p>

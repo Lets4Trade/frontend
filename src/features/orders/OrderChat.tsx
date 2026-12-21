@@ -11,6 +11,7 @@ import { StaffAvatar } from "@/features/support/StaffAvatar";
 import { startsStaffRun, type ChatMessage, type ConversationStatus } from "@/features/support/types";
 import { keepComposerFocus, restoreDraft, useComposerFocus } from "@/features/support/useComposerFocus";
 import { useConversation } from "@/features/support/useConversation";
+import { MessageText } from "@/features/support/MessageText";
 
 /**
  * Chat do pedido (Figma 2569:1776) — painel de 555×696.
@@ -382,7 +383,9 @@ function Bubble({
             </div>
           ) : null}
           {message.body ? (
-            <p className="font-poppins text-[16px] leading-[24px] break-words text-white">{message.body}</p>
+            <p className="font-poppins text-[16px] leading-[24px] break-words text-white">
+              <MessageText text={message.body} />
+            </p>
           ) : null}
         </div>
       </div>

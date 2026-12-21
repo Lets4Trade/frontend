@@ -21,6 +21,7 @@ import { CustomerNotesPanel } from "./CustomerNotesPanel";
 import type { QuickReply } from "./quickReplies";
 import { useQuickReplyPicker } from "./QuickReplyMenu";
 import type { ChatOrder, StaffConversation, StaffConversationDetail, StaffMessage } from "./types";
+import { MessageText } from "@/features/support/MessageText";
 
 const UNASSIGNED = "sem-atendente";
 
@@ -581,7 +582,7 @@ function StaffBubble({ message, imageSrc }: { message: StaffMessage; imageSrc: s
               imageSrc && "mt-[6px]",
             )}
           >
-            {message.body}
+            <MessageText text={message.body} />
           </p>
         ) : null}
         <p className="mt-[3px] text-right font-helvetica text-[11px] text-white/50">{time}</p>
