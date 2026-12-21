@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { BodyImage, parseBlocks, renderInline } from "@/features/pages/blocks/markdown";
+import { VideoBlockPlayer } from "@/features/pages/blocks/VideoBlockPlayer";
 import { backendAsset } from "@/lib/publicApi";
 import {
   MARKER_COLOR_CLASS,
@@ -120,7 +121,10 @@ export function SectionContentView({
   }
 
   const body = section.body
-    ? parseBlocks(section.body, { keepLineBreaks: true, images: true }).map((block, index) => {
+    ? // Vídeo do YouTube (2026-12-21, pedido do usuário: "igual do blog"): o
+      // link numa linha só vira o MESMO player do blog — capa própria, play no
+      // clique, e só toca sozinho com o consentimento de vídeos.
+      parseBlocks(section.body, { keepLineBreaks: true, images: true, videos: true }).map((block, index) => {
         switch (block.kind) {
           case "h2":
             return (
@@ -149,6 +153,12 @@ export function SectionContentView({
             );
           case "img":
             return <BodyImage key={index} src={block.src} alt={block.alt} eager={variant === "popover"} />;
+          case "video":
+            // No popover do card (descrição ao passar o mouse) um player 16:9
+            // não cabe: o vídeo fica para a página do pacote.
+            return variant === "popover" ? null : (
+              <VideoBlockPlayer key={index} videoId={block.id} title={section.title || "Vídeo do YouTube"} />
+            );
         }
       })
     : null;

@@ -188,6 +188,7 @@ export function ServiceSectionsEditor({
               onUploadImage={uploadImage}
               imageHint={BODY_IMAGE_HINT}
               imageLinks
+              videoLinks
             />
 
             <SectionPreview section={section} />
