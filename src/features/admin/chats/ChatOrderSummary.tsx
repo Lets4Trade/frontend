@@ -67,25 +67,9 @@ export function ChatOrderSummary({
 
       <OrderGiftList gifts={gifts} className="mt-[18px]" />
 
-      <ul className={cn("divide-y divide-white/[0.07] border-y border-white/10", gifts.length > 0 ? "mt-[14px]" : "mt-[18px]")}>
-        {purchase.items.map((item) => (
-          <li key={item.id}>
-            <OrderLineBlock
-              line={{
-                id: item.id,
-                name: item.productName,
-                platform: item.platform,
-                quantity: item.quantity,
-                path: item.path,
-                price: item.price,
-              }}
-            />
-            {item.details ? <ServiceDetailsBlock lines={item.details.lines} hours={item.details.hours} /> : null}
-          </li>
-        ))}
-      </ul>
-
-      <dl className="mt-[12px] flex flex-col gap-[4px]">
+      {/* Valores ACIMA dos itens (2026-12-22, pedido do usuário): pedido com muitos
+          itens obrigava o atendente a rolar até o fim para ver o total. */}
+      <dl className="mt-[16px] flex flex-col gap-[4px]">
         {purchase.coupon ? (
           <div className="flex items-baseline justify-between gap-[10px]">
             <dt className="font-helvetica text-[13px] text-white/60">Cupom {purchase.coupon.code}</dt>
@@ -103,6 +87,24 @@ export function ChatOrderSummary({
           <dd className="font-poppins text-[16px] font-semibold text-white">{purchase.paid}</dd>
         </div>
       </dl>
+
+      <ul className="mt-[12px] divide-y divide-white/[0.07] border-y border-white/10">
+        {purchase.items.map((item) => (
+          <li key={item.id}>
+            <OrderLineBlock
+              line={{
+                id: item.id,
+                name: item.productName,
+                platform: item.platform,
+                quantity: item.quantity,
+                path: item.path,
+                price: item.price,
+              }}
+            />
+            {item.details ? <ServiceDetailsBlock lines={item.details.lines} hours={item.details.hours} /> : null}
+          </li>
+        ))}
+      </ul>
 
       <DeliveryProofsSection
         reference={purchase.reference}

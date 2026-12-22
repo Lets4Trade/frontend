@@ -15,6 +15,7 @@ export function ConfirmDeleteDialog({
   title,
   description,
   confirmLabel = "APAGAR TUDO",
+  pendingLabel = "APAGANDO...",
   pending = false,
   onConfirm,
   onCancel,
@@ -23,6 +24,7 @@ export function ConfirmDeleteDialog({
   title: string;
   description: React.ReactNode;
   confirmLabel?: string;
+  pendingLabel?: string;
   pending?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -58,7 +60,7 @@ export function ConfirmDeleteDialog({
               disabled={pending}
               className="h-[42px] rounded-full bg-red-9 px-[20px] font-poppins text-[13px] font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
             >
-              {pending ? "APAGANDO..." : confirmLabel}
+              {pending ? pendingLabel : confirmLabel}
             </button>
           </div>
         </Dialog.Content>

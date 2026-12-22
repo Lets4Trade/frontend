@@ -7,6 +7,7 @@ import { toastError, toastOk } from "@/components/ui/Toasts";
 import { fetchWithSession } from "@/lib/browserSession";
 import { cn } from "@/lib/cn";
 import { backendAsset } from "@/lib/publicApi";
+import { PRESENCE_CHANGED_EVENT } from "./presenceEvent";
 import { getMyPresenceAction, setMyPresenceAction, uploadMyPhotoAction, type PresenceStatus } from "./presenceActions";
 
 /**
@@ -34,28 +35,45 @@ export function PresenceToggle() {
   const [pending, startTransition] = useTransition();
   const [uploading, setUploading] = useState(false);
   const intent = useRef(false);
+  // Conta os cliques: um sinal que saiu ANTES do clique não desfaz o clique.
+  const clicks = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let alive = true;
-    getMyPresenceAction().then((result) => {
-      if (!alive || !result.ok) return;
-      intent.current = result.data.intent;
-      // Online ligado = o painel aberto já é o sinal: aparece de novo na loja.
-      setStatus(result.data);
-      if (result.data.intent && !result.data.online) void beat();
-    });
+    const read = () => {
+      void getMyPresenceAction().then((result) => {
+        if (!alive || !result.ok) return;
+        intent.current = result.data.intent;
+        // Online ligado = o painel aberto já é o sinal: aparece de novo na loja.
+        setStatus(result.data);
+        if (result.data.intent && !result.data.online) void signal();
+      });
+    };
+    // O backend responde se o Online ainda está ligado. Um admin pode ter
+    // deixado todos offline (2026-12-22): o botão acompanha em até 1 minuto.
+    const signal = async () => {
+      const seen = clicks.current;
+      const online = await beat();
+      if (!alive || online !== false || seen !== clicks.current) return;
+      intent.current = false;
+      setStatus((current) => (current ? { ...current, online: false, intent: false } : current));
+    };
+    read();
     const timer = setInterval(() => {
-      if (intent.current) void beat();
+      if (intent.current) void signal();
     }, HEARTBEAT_MS);
+    window.addEventListener(PRESENCE_CHANGED_EVENT, read);
     return () => {
       alive = false;
       clearInterval(timer);
+      window.removeEventListener(PRESENCE_CHANGED_EVENT, read);
     };
   }, []);
 
   function toggle() {
     if (!status) return;
+    clicks.current += 1;
     startTransition(async () => {
       const result = await setMyPresenceAction(!status.intent);
       if (!result.ok) {
@@ -169,13 +187,18 @@ export function PresenceToggle() {
   );
 }
 
-async function beat() {
+/** `true`/`false` = o Online segue ligado ou não; `null` = sem resposta (rede, sessão). */
+async function beat(): Promise<boolean | null> {
   try {
-    await fetchWithSession(`${API_URL}/support/presence/heartbeat`, {
+    const response = await fetchWithSession(`${API_URL}/support/presence/heartbeat`, {
       method: "POST",
       headers: { accept: "application/json", "x-pt-surface": "client" },
     });
+    if (!response.ok) return null;
+    const online = ((await response.json()) as { data?: { online?: unknown } }).data?.online;
+    return typeof online === "boolean" ? online : null;
   } catch {
     // Rede fora: o próximo sinal tenta de novo; sem sinal por 3 min, sai da loja.
+    return null;
   }
 }

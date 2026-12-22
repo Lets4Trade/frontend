@@ -57,6 +57,17 @@ export async function setMyPresenceAction(online: boolean): Promise<PresenceResu
   return { ok: true, data: result.data };
 }
 
+/** Tira todos os atendentes do online (2026-12-22). Só ADMIN; o backend confere de novo. */
+export async function setAllOfflineAction(): Promise<{ ok: true; count: number } | { ok: false; message: string }> {
+  const role = await getSessionRole();
+  if (role === null) return { ok: false, message: "Sua sessão expirou. Entre de novo." };
+  if (role !== "ADMIN") return { ok: false, message: "Só administradores podem deixar todos offline." };
+  const result = await apiPut<{ count?: number }>("/admin/support/presence/all-offline", {});
+  if (!result.ok) return { ok: false, message: "Não foi possível deixar todos offline. Tente de novo." };
+  updateTag(PRESENCE_TAG);
+  return { ok: true, count: result.data.count ?? 0 };
+}
+
 /** Troca a própria foto — a da conta, que também aparece no menu do usuário. */
 export async function uploadMyPhotoAction(form: FormData): Promise<PhotoResult> {
   const blocked = await denied();

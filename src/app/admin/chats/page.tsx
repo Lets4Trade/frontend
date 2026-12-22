@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Pagination } from "@/components/ui/Pagination";
 import { AdminSearchBox, FilterMenu } from "@/features/admin/AdminFilters";
+import { AllOfflineButton } from "@/features/admin/chats/AllOfflineButton";
 import { ChatsBoard } from "@/features/admin/chats/ChatsBoard";
 import { getChatOrder, getQuickReplies, getStaffConversation, getStaffConversations } from "@/features/admin/chats/list";
 import { QuickReplyManager } from "@/features/admin/chats/QuickReplyManager";
@@ -92,6 +93,7 @@ export default async function AdminChatsPage({ searchParams }: PageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-[20px]">
+          {role === "ADMIN" ? <AllOfflineButton /> : null}
           {/* Admin e editor editam; o atendente abre para consultar os atalhos. */}
           <QuickReplyManager replies={quickReplies} canEdit={canEditQuickReplies(role)} />
           <FilterMenu
