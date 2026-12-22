@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SelectField } from "@/components/ui/SelectField";
 import { TextField } from "@/components/ui/TextField";
 import {
@@ -20,7 +20,9 @@ import type { LoyaltySummary } from "@/features/loyalty/data";
 import { couponDiscount } from "@/features/pricing/coupon";
 import { allocateCoins } from "@/features/pricing/gift";
 import { tierArt } from "@/features/loyalty/tiers";
+import { CartChangesNotice } from "@/features/cart/CartChangesNotice";
 import { CartRow } from "@/features/cart/CartRow";
+import { refreshCart } from "@/features/cart/refreshCart";
 import { CashbackSummary } from "@/features/cart/CashbackSummary";
 import { estimateCashback } from "@/features/cart/cashback";
 import {
@@ -161,6 +163,11 @@ export function CheckoutClient({
   const items = useCart((state) => state.items);
   const clear = useCart((state) => state.clear);
   const hydrated = useCartHydrated();
+
+  // Preço de agora ao abrir (2026-12-22); no PAGAR é conferido de novo.
+  useEffect(() => {
+    if (hydrated) void refreshCart();
+  }, [hydrated]);
 
   const [method, setMethod] = useState<Method>("pix");
   // Cartão salvo (2026-11-02): já vem escolhido o último usado, se válido.
@@ -342,6 +349,15 @@ export function CheckoutClient({
     setFormError(null);
     setIsSubmitting(true);
 
+    // O painel mudou algum item (2026-12-22): o carrinho já foi atualizado e o
+    // total na tela é outro. Para aqui para a pessoa conferir — nunca cobrar um
+    // valor que ela não viu.
+    if ((await refreshCart()).length > 0) {
+      setIsSubmitting(false);
+      setFormError("Atualizamos seu carrinho com os preços de agora. Confira o total e clique em pagar de novo.");
+      return;
+    }
+
     // Só id e quantidade: nome, arte, servidor e PREÇO são lidos do catálogo
     // no backend (ver `actions.ts`). O que o carrinho guarda no `localStorage`
     // serve para desenhar a tela — nada dali vira valor de pedido.
@@ -375,7 +391,9 @@ export function CheckoutClient({
         units: line.units,
       })),
       coinsToUse,
-    ) + (coupon && couponTotal > 0 ? `#cupom:${coupon.code}` : "");
+      // O subtotal entra (2026-12-22): item com preço novo é OUTRO pagamento; sem
+      // isto a segunda tentativa cobrava o valor antigo.
+    ) + `#total:${subtotal}` + (coupon && couponTotal > 0 ? `#cupom:${coupon.code}` : "");
 
     // Tentativa anterior recusada, mesmo carrinho: cobra o MESMO pagamento.
     let pending = readPendingPayment(signature);
@@ -943,6 +961,8 @@ export function CheckoutClient({
             </span>
           ) : null}
         </h2>
+
+        <CartChangesNotice className="mt-[14px]" />
 
         {hydrated && items.length === 0 ? (
           <p className="mt-[14px] rounded-[16px] border border-white/10 px-[18px] py-[28px] text-center font-helvetica text-[15px] text-brand-fg-muted">

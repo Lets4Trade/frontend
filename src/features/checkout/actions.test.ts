@@ -20,6 +20,11 @@ describe("checkoutAction", () => {
     apiPost.mockResolvedValue(ok);
   });
 
+  it("espera mais que os 5 s que o backend leva para fechar a cobrança anterior", async () => {
+    await checkoutAction([{ productId: "cat", units: 1 }]);
+    expect((apiPost.mock.calls[0][2] as { timeoutMs: number }).timeoutMs).toBeGreaterThan(5000);
+  });
+
   it("manda a escolha do serviço (só os campos do schema) e o catálogo sem ela", async () => {
     const result = await checkoutAction(
       [
@@ -39,7 +44,7 @@ describe("checkoutAction", () => {
         { productId: "srv", units: 1, selection: { levelFrom: 1, levelTo: 50, addonIds: ["prioridade"] } },
       ],
       coins: 0,
-    });
+    }, { timeoutMs: 15_000 });
   });
 
   it("manda o id da linha do carrinho (2026-12-21); id absurdo só não vai", async () => {
@@ -79,7 +84,7 @@ describe("checkoutAction", () => {
         { productId: "b", units: 1 },
       ],
       coins: 0,
-    });
+    }, { timeoutMs: 15_000 });
   });
 
   it("recusa serviço com escolha inválida, sem chamar a API (unidades quem confere é o backend)", async () => {

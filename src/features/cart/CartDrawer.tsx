@@ -1,16 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Drawer } from "vaul";
 import { cartGifts, type PublicGift } from "@/features/gifts/cartGifts";
 import { GiftSummary } from "@/features/gifts/GiftSummary";
 import type { LoyaltyTierRule } from "@/features/loyalty/data";
 import { tierArt } from "@/features/loyalty/tiers";
+import { CartChangesNotice } from "./CartChangesNotice";
 import { CartRow } from "./CartRow";
 import { CashbackSummary } from "./CashbackSummary";
 import { estimateCashback } from "./cashback";
 import { cartRowKey, formatCents, itemCount, subtotalCents, useCart, type CartItem } from "./store";
+import { refreshCart } from "./refreshCart";
 import { useLoyaltyRate } from "./useLoyaltyRate";
 import { CHECKOUT_LOGIN_HREF, CHECKOUT_PATH } from "@/features/checkout/loginHref";
 
@@ -55,6 +57,12 @@ export function CartDrawer({
   const close = useCart((state) => state.close);
   const signedIn = useSyncExternalStore(subscribeCookies, hasSessionHint, () => false);
 
+  // Preço de agora (2026-12-22): o painel pode ter mudado o item desde que ele
+  // entrou no carrinho.
+  useEffect(() => {
+    if (isOpen) void refreshCart();
+  }, [isOpen]);
+
   const subtotal = subtotalCents(items);
   // Não existe origem de desconto no carrinho (as Lets Coins entram no
   // checkout); a linha só aparece quando houver.
@@ -95,6 +103,8 @@ export function CartDrawer({
               <Image src="/icons/cart/close-arrow.svg" alt="" width={22} height={22} aria-hidden className="size-[22px] -scale-x-100" />
             </Drawer.Close>
           </header>
+
+          <CartChangesNotice className="mx-[20px] mt-[14px] shrink-0 sm:mx-[28px]" />
 
           {items.length === 0 ? (
             <EmptyCart onClose={close} />

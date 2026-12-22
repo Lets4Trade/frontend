@@ -64,8 +64,9 @@ export type ApiResult<T> =
 export async function apiPost<T>(
   path: string,
   body: unknown,
+  options?: { timeoutMs?: number },
 ): Promise<ApiResult<T>> {
-  return request<T>(path, { method: "POST", body: JSON.stringify(body) });
+  return request<T>(path, { method: "POST", body: JSON.stringify(body), timeoutMs: options?.timeoutMs });
 }
 
 /**
@@ -174,6 +175,8 @@ async function request<T>(
   init: {
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: string | FormData;
+    /** Só para rota que demora de propósito; ausente = o teto padrão. */
+    timeoutMs?: number;
   },
 ): Promise<ApiResult<T>> {
   if (API_URL === "") return { ok: false, status: 0, reason: "error" };
@@ -186,7 +189,7 @@ async function request<T>(
   }
 
   const controller = new AbortController();
-  const timeout = init.body instanceof FormData ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS;
+  const timeout = init.timeoutMs ?? (init.body instanceof FormData ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {

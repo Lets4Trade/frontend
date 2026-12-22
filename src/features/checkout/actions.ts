@@ -69,6 +69,13 @@ export type CheckoutResult =
 /** O mesmo teto do `CreateOrdersDto`: mais de 50 linhas não é compra, é script. */
 const MAX_LINES = 50;
 
+/**
+ * Fechar o pedido espera a cobrança anterior ser cancelada na Cielo (até 5 s,
+ * `SUPERSEDE_WAIT_MS` no backend). Com os 4 s padrão, quem já tinha um PIX em
+ * aberto via "Não conseguimos criar seu pedido" com o pedido criado (2026-12-22).
+ */
+const ORDER_TIMEOUT_MS = 15_000;
+
 /** O mesmo teto do carrinho e do DTO (técnico — ver `MAX_CART_QUANTITY`). */
 const MAX_UNITS = MAX_QUANTITY;
 
@@ -169,7 +176,7 @@ export async function checkoutAction(
       // "Informações adicionais" (2026-11-23): existiam na tela e nunca eram
       // enviadas. Texto puro, mesmo teto do backend (500).
       ...(cleanNotes(notes) ? { notes: cleanNotes(notes) } : {}),
-    });
+    }, { timeoutMs: ORDER_TIMEOUT_MS });
 
   let result = await send(items);
   // Backend anterior ao `lineId` (2026-12-21) recusa o campo desconhecido com

@@ -9,6 +9,7 @@ import { cartLineCents, type PricedLine } from "./lineCents";
 
 export { cartLineCents, cartOrderAddonLines } from "./lineCents";
 import { cartSummary, snapQuantity } from "@/features/game/configurator";
+import type { CartChange } from "./cartPrices";
 import { cartLineId } from "./lineId";
 import { withoutPaidLines, type PaidLine } from "./openPayments";
 
@@ -144,6 +145,10 @@ type CartState = {
   clear: () => void;
   /** Pagamento confirmado (2026-12-13): tira só as quantidades pagas. */
   removePaid: (lines: PaidLine[]) => void;
+  /** O que mudou no catálogo desde que os itens entraram (2026-12-22, `refreshCart.ts`). Não é persistido. */
+  changes: CartChange[];
+  addChanges: (changes: CartChange[]) => void;
+  clearChanges: () => void;
 };
 
 
@@ -152,9 +157,17 @@ export const useCart = create<CartState>()(
     (set) => ({
       items: [],
       isOpen: false,
+      changes: [],
 
       open: () => set({ isOpen: true }),
-      close: () => set({ isOpen: false }),
+      // Fechou a gaveta = já viu o aviso do que mudou.
+      close: () => set({ isOpen: false, changes: [] }),
+      addChanges: (changes) =>
+        set((state) => {
+          const keys = new Set(changes.map((change) => change.key));
+          return { changes: [...state.changes.filter((change) => !keys.has(change.key)), ...changes] };
+        }),
+      clearChanges: () => set({ changes: [] }),
 
       add: (item, quantity = 1) =>
         set((state) => {
