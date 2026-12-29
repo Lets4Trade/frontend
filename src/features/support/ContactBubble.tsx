@@ -97,7 +97,9 @@ export function ContactBubble({
   presence: SupportPresence;
 }) {
   const pathname = usePathname() ?? "/";
-  const presence = usePresence(initialPresence);
+  const hidden = HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  // Botão escondido (painel, checkout) não precisa do status ao vivo.
+  const presence = usePresence(initialPresence, !hidden);
   const online = presence.online;
   const showTeam = online && presence.attendants.length > 0;
   const signedIn = useSyncExternalStore(
@@ -105,7 +107,6 @@ export function ContactBubble({
     hasSessionHint,
     () => false,
   );
-  const hidden = HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>({ name: "list" });

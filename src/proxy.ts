@@ -132,9 +132,18 @@ function parseSetCookie(
 /**
  * Só páginas e requisições do app. Arquivo estático, imagem otimizada e o
  * `public/` não carregam sessão — rodar o proxy neles seria custo sem efeito.
+ *
+ * E só COM o cookie de refresh (2026-12-23): sem ele a função já saía na
+ * primeira linha, mas a Vercel cobrava a execução de cada visitante anônimo, a
+ * maioria do tráfego. O nome repete `REFRESH_COOKIE` por escrito porque o Next
+ * lê este objeto no build e ignora variável; o teste confere que são iguais.
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|images/|icons/|fonts/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|avif|ico|woff2?)$).*)",
+    {
+      source:
+        "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|images/|icons/|fonts/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|avif|ico|woff2?)$).*)",
+      has: [{ type: "cookie", key: "pt_rt_client" }],
+    },
   ],
 };

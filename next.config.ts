@@ -296,6 +296,20 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: contentSecurityPolicy({ framableBySelf: true }) },
         ],
       },
+      // Arte fixa de `public/` (2026-12-23). Sem regra, a Vercel manda
+      // `max-age=0` e o navegador PERGUNTA de novo por cada imagem a cada
+      // visita — cada pergunta é uma requisição cobrada. 1 dia no navegador: poupa
+      // as visitas repetidas do dia, e uma arte trocada por engano com o mesmo
+      // nome se corrige sozinha no dia seguinte, não um mês depois.
+      // ⚠️ Arte trocada com o MESMO nome leva até 1 dia para chegar a quem já
+      // visitou. Para aparecer na hora, nome novo.
+      // Só em produção: em desenvolvimento a troca tem que aparecer no refresh.
+      ...(process.env.NODE_ENV === "production"
+        ? ["/images/:path*", "/icons/:path*"].map((source) => ({
+            source,
+            headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
+          }))
+        : []),
       // Service worker do push do chat (2026-12-01, `public/sw.js`). Sem cache:
       // versão nova chega na próxima visita. CSP própria e mínima — ele não
       // carrega script nem faz fetch, só mostra notificação e abre a página.
