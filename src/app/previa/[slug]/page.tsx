@@ -93,7 +93,7 @@ async function legacyFor(page: BlocksPageDef): Promise<{ desktop: LegacyNodes; m
       };
     }
     case "game": {
-      const base = await getGamePage(gameSlugFromHref(page.href) ?? "");
+      const base = await getGamePage(gameSlugFromHref(page.href) ?? "").catch(() => null);
       if (!base) return { desktop: {} };
       const query = parseCatalogQuery({}, base);
       return { desktop: gameSectionNodes(scopePageToQuery(withActiveTab(base, query.tab), query), query) };

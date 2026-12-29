@@ -57,7 +57,8 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   if (!isGameSlug(slug)) return {};
-  const page = await getGamePage(slug);
+  // A falha da API é tratada no render (`error.tsx`), não aqui.
+  const page = await getGamePage(slug).catch(() => null);
   if (!page) return {};
 
   // Título da aba do navegador segue a aba ATIVA (`?aba=`), validada contra a

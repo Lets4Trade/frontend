@@ -56,7 +56,7 @@ export default async function BuilderPage({
   // As abas do jogo (Jogos → Abas) só para a maquete — não são editadas aqui.
   // Em paralelo com a página publicada: são duas leituras independentes.
   const [published, tabs, role] = await Promise.all([
-    getGamePage(game.slug),
+    getGamePage(game.slug).catch(() => null),
     getGameTabs(game.id),
     // Memorizada por requisição: o layout do painel já a leu.
     getSessionRole(),

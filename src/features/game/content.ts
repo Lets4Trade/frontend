@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { splitName } from "./nameBreak";
 import { buildSeoDescription, buildTabTitle, tabSeoDescription, tabSeoTitle } from "./seo";
-import { backendAsset, publicApiGet } from "@/lib/publicApi";
+import { backendAsset, publicApiGet, publicApiGetOrThrow } from "@/lib/publicApi";
 import { getGameNews } from "@/features/blog/data";
 import { blogCardTexts, gameBlogHref } from "@/features/home/blogCard";
 import type { BlogCardView } from "@/features/blog/types";
@@ -144,7 +144,8 @@ const PAGE_SIZE = 30;
 
 /**
  * Identidade, abas e servidores de um jogo. `null` quando ele não existe ou
- * está desativado — a página transforma isso num 404.
+ * está desativado — a página transforma isso num 404. API fora do ar ou lenta
+ * LANÇA (cai no `error.tsx`): falha passageira não pode virar "não existe".
  *
  * `cache()` (2026-11-22, otimização): UMA leitura por requisição. O
  * `generateMetadata` e a página chamavam isto cada um e o `fetch` não
@@ -178,7 +179,7 @@ async function loadGamePage(slug: string): Promise<GamePage | null> {
   // As leituras em paralelo: em série somariam latência à página mais navegada
   // da loja.
   const [game, section, items, blogNews, homeSection, homeItems] = await Promise.all([
-    publicApiGet<StorefrontGame>(`/games/${encodeURIComponent(slug)}`),
+    publicApiGetOrThrow<StorefrontGame>(`/games/${encodeURIComponent(slug)}`),
     // Os blocos COMPARTILHADOS da página de jogo (referências, notícias,
     // dúvidas) têm o mesmo conteúdo em todos os jogos, então vivem na tela
     // "Edição de sessões" e não no Builder — que cuida do que é de cada jogo.

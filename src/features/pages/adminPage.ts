@@ -31,7 +31,7 @@ export async function getAdminPage(page: BlocksPageDef): Promise<AdminPage | nul
 
   if (page.frame === "game") {
     // O `href` do registro é `/<slug>` (`gameHref`): é por ele que a vitrine é lida.
-    const game = await getGamePage(gameSlugFromHref(page.href) ?? "");
+    const game = await getGamePage(gameSlugFromHref(page.href) ?? "").catch(() => null);
     const visible = game?.sections ?? page.legacyKeys;
     return { ...data, blocks: defaultBlocksFor(page.legacyKeys, { visible }) };
   }

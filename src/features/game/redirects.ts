@@ -1,4 +1,4 @@
-import { publicApiGet } from "@/lib/publicApi";
+import { publicApiGetOrThrow } from "@/lib/publicApi";
 import { GAME_SLUG, gameHref } from "./href";
 
 /**
@@ -10,7 +10,7 @@ import { GAME_SLUG, gameHref } from "./href";
  *   - jogo renomeado no Builder (`/diablo` → `/diablo-4`);
  *   - aba renomeada na Central (`?aba=moedas` → `?aba=currencys`).
  *
- * Sem cache (`no-store`, padrão do `publicApiGet`): só é chamado quando o
+ * Sem cache (`no-store`, padrão do `publicApi`): só é chamado quando o
  * endereço NÃO é jogo, e um renome tem de valer no clique seguinte.
  */
 
@@ -37,7 +37,7 @@ function queryOf(search: RouteSearch): URLSearchParams {
  */
 export async function findGameRedirect(slug: string, search: RouteSearch): Promise<string | null> {
   if (!GAME_SLUG.test(slug)) return null;
-  const data = await publicApiGet<RawRedirect>(`/game-redirects/${encodeURIComponent(slug)}`);
+  const data = await publicApiGetOrThrow<RawRedirect>(`/game-redirects/${encodeURIComponent(slug)}`);
   // Dado da API: só slug no formato de sempre vira endereço (nada de `//x`).
   if (!data || typeof data.gameSlug !== "string" || !GAME_SLUG.test(data.gameSlug)) return null;
   if (data.gameSlug === slug) return null; // nunca redirecionar para si mesmo

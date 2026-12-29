@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.fn();
-vi.mock("@/lib/publicApi", () => ({ publicApiGet: (...args: unknown[]) => get(...args) }));
+vi.mock("@/lib/publicApi", () => ({ publicApiGetOrThrow: (...args: unknown[]) => get(...args) }));
 
 import { findGameRedirect, tabAliasRedirect } from "./redirects";
 

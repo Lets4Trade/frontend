@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { publicApiGet } from "@/lib/publicApi";
+import { publicApiGet, publicApiGetOrThrow } from "@/lib/publicApi";
 import { getSectionItemsFor, getSectionsFor } from "@/features/site/content";
 import { getGamePage } from "./content";
 
 vi.mock("@/lib/publicApi", () => ({
   publicApiGet: vi.fn(),
+  publicApiGetOrThrow: vi.fn(),
   backendAsset: (path: string | null | undefined) => (path ? `http://api.test${path}` : null),
 }));
 vi.mock("@/features/site/content", () => ({
@@ -14,6 +15,7 @@ vi.mock("@/features/site/content", () => ({
 }));
 
 const get = vi.mocked(publicApiGet);
+const getOrThrow = vi.mocked(publicApiGetOrThrow);
 
 const game = {
   id: "g1",
@@ -35,8 +37,8 @@ const blogPost = {
 
 /** Responde por caminho, como o backend faria. */
 function route(blog: unknown) {
+  getOrThrow.mockImplementation(async (path: string) => (path === "/games/diablo-4" ? game : null) as never);
   get.mockImplementation(async (path: string) => {
-    if (path === "/games/diablo-4") return game as never;
     if (path.startsWith("/blog?")) {
       if (blog instanceof Error) throw blog;
       return blog as never;
@@ -87,5 +89,13 @@ describe("getGamePage → seção NOTÍCIAS", () => {
     const page = await getGamePage("diablo-4");
     expect(page?.name).toBe("Diablo IV");
     expect(page?.news.items.some((item) => item.id.startsWith("blog:"))).toBe(false);
+  });
+});
+
+describe("getGamePage com a API fora (2026-12-29)", () => {
+  it("lança em vez de dizer que o jogo não existe", async () => {
+    route(null);
+    getOrThrow.mockRejectedValue(new Error("API indisponível"));
+    await expect(getGamePage("diablo-4")).rejects.toThrow("API indisponível");
   });
 });

@@ -48,6 +48,35 @@ export function backendAsset(path: string | null | undefined): string | null {
   return `${origin}${path}`;
 }
 
+type PublicReadOptions = {
+  /**
+   * Segundos de cache para uma leitura que PODE ser cacheada.
+   *
+   * A ausência mantém o `no-store` do catálogo. Só passe um valor para
+   * resposta idêntica a todo visitante e que não seja preço — hoje só a
+   * tabela de níveis da fidelidade, que muda em deploy.
+   */
+  revalidate?: number;
+  /**
+   * Etiquetas do cache do Next, para a escrita do painel derrubar esta
+   * resposta na hora (`revalidateTag`).
+   *
+   * É o que torna um `revalidate` longo aceitável em conteúdo editável: sem
+   * elas, um TTL de uma hora significaria "o admin salva e espera até uma
+   * hora para ver". Só tem efeito junto de `revalidate`.
+   */
+  tags?: string[];
+};
+
+/** "Não existe" (404 do backend) e "não consegui saber" são coisas diferentes. */
+type PublicRead<T> =
+  | { status: "ok"; data: T | null }
+  | { status: "missing" }
+  | { status: "failed"; reason: string };
+
+/** Espera antes da segunda tentativa: atravessa a janela de 1 s do rate limit. */
+const RETRY_DELAY_MS = 1100;
+
 /**
  * GET público que devolve o `data` do envelope do backend
  * (`{ data, message, success }`), ou `null` em qualquer outro desfecho.
@@ -57,29 +86,31 @@ export function backendAsset(path: string | null | undefined): string | null {
  * Quando o catálogo estabilizar, o caminho é um `revalidate` curto com
  * invalidação por tag na escrita do painel — não um TTL cego.
  */
-export async function publicApiGet<T>(
-  path: string,
-  options?: {
-    /**
-     * Segundos de cache para uma leitura que PODE ser cacheada.
-     *
-     * A ausência mantém o `no-store` do catálogo. Só passe um valor para
-     * resposta idêntica a todo visitante e que não seja preço — hoje só a
-     * tabela de níveis da fidelidade, que muda em deploy.
-     */
-    revalidate?: number;
-    /**
-     * Etiquetas do cache do Next, para a escrita do painel derrubar esta
-     * resposta na hora (`revalidateTag`).
-     *
-     * É o que torna um `revalidate` longo aceitável em conteúdo editável: sem
-     * elas, um TTL de uma hora significaria "o admin salva e espera até uma
-     * hora para ver". Só tem efeito junto de `revalidate`.
-     */
-    tags?: string[];
-  },
-): Promise<T | null> {
-  if (API_URL === "") return null;
+export async function publicApiGet<T>(path: string, options?: PublicReadOptions): Promise<T | null> {
+  const result = await readPublic<T>(path, options);
+  return result.status === "ok" ? result.data : null;
+}
+
+/**
+ * Como `publicApiGet`, mas `null` significa SÓ "o backend disse que não existe".
+ * Falha (demora, 5xx, 429, rede) tenta mais uma vez e então LANÇA.
+ *
+ * Para leitura que decide um 404 (2026-12-29): com `null` para tudo, uma falha
+ * passageira mostrava "não encontrado" num jogo que existe, e um 404 ainda diz
+ * ao Google para tirar a página do índice.
+ */
+export async function publicApiGetOrThrow<T>(path: string, options?: PublicReadOptions): Promise<T | null> {
+  let result = await readPublic<T>(path, options);
+  if (result.status === "failed") {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    result = await readPublic<T>(path, options);
+  }
+  if (result.status === "failed") throw new Error(`API indisponível em ${path}: ${result.reason}`);
+  return result.status === "ok" ? result.data : null;
+}
+
+async function readPublic<T>(path: string, options?: PublicReadOptions): Promise<PublicRead<T>> {
+  if (API_URL === "") return { status: "failed", reason: "NEXT_PUBLIC_API_URL vazia" };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -99,7 +130,8 @@ export async function publicApiGet<T>(
       signal: controller.signal,
     });
 
-    if (!response.ok) return null;
+    if (response.status === 404) return { status: "missing" };
+    if (!response.ok) return failed(path, `HTTP ${response.status}`);
 
     const body: unknown = await response.json();
     const data =
@@ -107,10 +139,22 @@ export async function publicApiGet<T>(
         ? ((body as { data?: unknown }).data ?? null)
         : null;
 
-    return data as T | null;
-  } catch {
-    return null;
+    return { status: "ok", data: data as T | null };
+  } catch (error) {
+    if (controller.signal.aborted) return failed(path, `sem resposta em ${TIMEOUT_MS} ms`);
+    return failed(path, error instanceof Error ? error.message : "erro de rede");
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Registra o motivo (antes a falha era muda). Diz se a chave interna EXISTE,
+ * nunca o valor: sem ela o backend conta todos os visitantes como um IP só e
+ * responde 429.
+ */
+function failed(path: string, reason: string): { status: "failed"; reason: string } {
+  const key = process.env.INTERNAL_API_KEY ? "sim" : "NÃO";
+  console.error(`[publicApi] ${path}: ${reason} (chave interna configurada: ${key})`);
+  return { status: "failed", reason };
 }
