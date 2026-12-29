@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { cache } from "react";
 import type { SessionRole } from "@/features/admin/permissions";
+import { API_CONFIGURED, apiFetch } from "@/lib/apiFetch";
 import { internalHeaders } from "@/lib/internalKey";
 import { accountAvatar } from "@/features/account/gender";
 
@@ -25,7 +26,6 @@ import { accountAvatar } from "@/features/account/gender";
  * navegador; a loja é sempre `client`.
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
 
 const SURFACE = "client";
 const HINT_COOKIE = `pt_authed_${SURFACE}`;
@@ -74,7 +74,7 @@ const fetchProfile = cache(async (): Promise<Record<string, unknown> | null> => 
   // Sem backend configurado não existe sessão. Fingir uma aqui deixaria o
   // cabeçalho mentindo sobre estar logado — e um estado de login que não
   // depende do servidor é exatamente o que não pode existir.
-  if (API_URL === "") return null;
+  if (!API_CONFIGURED) return null;
 
   const jar = await cookies();
 
@@ -93,7 +93,7 @@ const fetchProfile = cache(async (): Promise<Record<string, unknown> | null> => 
   const timer = setTimeout(() => controller.abort(), PROFILE_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${API_URL}/auth/profile`, {
+    const response = await apiFetch("/auth/profile", {
       headers: {
         cookie: cookieHeader,
         "x-pt-surface": SURFACE,

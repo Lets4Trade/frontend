@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { API_CONFIGURED, apiFetch } from "@/lib/apiFetch";
 import { internalHeaders } from "@/lib/internalKey";
 
 /**
@@ -28,7 +29,6 @@ import { internalHeaders } from "@/lib/internalKey";
  * morto não provoca nova tentativa na navegação seguinte.
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
 
 /** A loja usa sempre a superfície `client` — ver `lib/serverApi.ts`. */
 const ACCESS_COOKIE = "pt_at_client";
@@ -41,7 +41,7 @@ const RENEW_BEFORE_MS = 60 * 1000;
 const TIMEOUT_MS = 3000;
 
 export async function proxy(request: NextRequest) {
-  if (API_URL === "") return NextResponse.next();
+  if (!API_CONFIGURED) return NextResponse.next();
 
   const refresh = request.cookies.get(REFRESH_COOKIE)?.value;
   if (!refresh) return NextResponse.next();
@@ -54,7 +54,7 @@ export async function proxy(request: NextRequest) {
 
   let backend: Response;
   try {
-    backend = await fetch(`${API_URL}/auth/refresh`, {
+    backend = await apiFetch("/auth/refresh", {
       method: "POST",
       headers: {
         // SÓ o refresh vai para o backend — nenhum outro cookie do visitante.

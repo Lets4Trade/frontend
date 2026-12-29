@@ -1,3 +1,4 @@
+import { apiFetch } from "./apiFetch";
 import { internalHeaders } from "./internalKey";
 
 /**
@@ -116,7 +117,7 @@ async function readPublic<T>(path: string, options?: PublicReadOptions): Promise
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${API_URL}${path}`, {
+    const response = await apiFetch(path, {
       method: "GET",
       headers: { accept: "application/json", ...internalHeaders() },
       ...(options?.revalidate

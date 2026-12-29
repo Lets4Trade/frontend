@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { API_CONFIGURED, apiFetch } from "./apiFetch";
 import { internalHeaders } from "./internalKey";
 
 /**
@@ -14,8 +15,6 @@ import { internalHeaders } from "./internalKey";
  * sessão fora do alcance de qualquer XSS e entrega a página já preenchida, sem
  * o piscar de "carregando" em cima de dados que o usuário já tem direito de ver.
  */
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
 
 /** A loja é sempre `client`; o backend isola os cookies por superfície. */
 const SURFACE = "client";
@@ -179,7 +178,7 @@ async function request<T>(
     timeoutMs?: number;
   },
 ): Promise<ApiResult<T>> {
-  if (API_URL === "") return { ok: false, status: 0, reason: "error" };
+  if (!API_CONFIGURED) return { ok: false, status: 0, reason: "error" };
 
   const jar = await cookies();
   const cookieHeader = jar.toString();
@@ -193,7 +192,7 @@ async function request<T>(
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const response = await fetch(`${API_URL}${path}`, {
+    const response = await apiFetch(path, {
       method: init.method,
       body: init.body,
       headers: {
