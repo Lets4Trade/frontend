@@ -32,6 +32,23 @@ describe("apiFetch: túnel com o endereço direto de reserva (2026-12-29)", () =
     expect(urls()).toEqual([`${DIRECT}/games`]);
   });
 
+  it("produção usa o túnel sem variável nenhuma; variável vazia desliga; no navegador, nunca", async () => {
+    const production = "https://api.lets4trade.com.br/api/v1";
+    const loadProduction = async (tunnel?: string) => {
+      vi.resetModules();
+      vi.unstubAllEnvs();
+      vi.stubEnv("NEXT_PUBLIC_API_URL", production);
+      vi.stubEnv("API_TUNNEL_URL", tunnel);
+      fetchMock.mockReset().mockResolvedValue(ok());
+      await (await import("./apiFetch")).apiFetch("/games", {});
+      return urls();
+    };
+    expect(await loadProduction()).toEqual(["https://origem.lets4trade.com.br/api/v1/games"]);
+    expect(await loadProduction("")).toEqual([`${production}/games`]);
+    vi.stubGlobal("window", {});
+    expect(await loadProduction()).toEqual([`${production}/games`]);
+  });
+
   it("com o túnel de pé, só o túnel; erro do BACKEND não é falha do túnel", async () => {
     const apiFetch = await load();
     for (const status of [200, 401, 403, 404, 409, 500]) {

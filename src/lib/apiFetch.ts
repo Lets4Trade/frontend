@@ -7,8 +7,10 @@
  * túnel da Cloudflare é a VPS que abre a conexão, de dentro para fora, e este
  * trecho deixa de depender da porta de entrada.
  *
- * `API_TUNNEL_URL` = endereço do túnel, com o `/api/v1`. SEM `NEXT_PUBLIC_`: o
- * navegador continua falando com o endereço público. Vazia = tudo como antes.
+ * O endereço do túnel de produção está AQUI, e não só na variável, para ligar e
+ * trocar sem mexer no painel da Vercel. Não é segredo: sem a `INTERNAL_API_KEY`
+ * o backend recusa (`tunnel-guard.ts`). `API_TUNNEL_URL` vence, e VAZIA desliga.
+ * Só no servidor: o navegador continua falando com o endereço público.
  *
  * ── Reserva ───────────────────────────────────────────────────────────────
  * Túnel inacessível cai no endereço direto, para a Cloudflare não virar um novo
@@ -21,7 +23,12 @@
  */
 
 const DIRECT_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
-const TUNNEL_URL = process.env.API_TUNNEL_URL?.replace(/\/$/, "") ?? "";
+/** API de produção → túnel dela. Outra API (local, testes) não tem túnel. */
+const TUNNELS: Record<string, string> = {
+  "https://api.lets4trade.com.br/api/v1": "https://origem.lets4trade.com.br/api/v1",
+};
+const TUNNEL_URL =
+  typeof window === "undefined" ? (process.env.API_TUNNEL_URL ?? TUNNELS[DIRECT_URL] ?? "").replace(/\/$/, "") : "";
 
 /** Marca do backend: "pelo túnel sem a chave certa" (`tunnel-guard.ts`). */
 const DENIED_HEADER = "x-tunnel-denied";
